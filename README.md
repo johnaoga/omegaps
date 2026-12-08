@@ -3,6 +3,8 @@
 Boolean Circuit DSL for Pattern-Set Mining
 </h1>
 
+<div style="clear: both;"></div>
+
 > Rust reimplementation of the **ΩPs-DSL** from  
 > *"Modeling Pattern Set Mining using Boolean Circuits"*  
 > (Aoga, Nijssen, Schaus — UCLouvain /CP 2019)
