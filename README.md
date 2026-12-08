@@ -23,6 +23,8 @@ Boolean Circuit DSL for Pattern-Set Mining
 
 A unified `Solver` interface (Greedy and optional MIP via HiGHS) finds the best parameter assignment.
 
+<img src="omegaps_representation.png" alt="omegaps representation" width="100%"/>
+
 ---
 
 ## Quickstart
