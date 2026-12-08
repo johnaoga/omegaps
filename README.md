@@ -1,9 +1,7 @@
 <h1>
-<img src="omegaps.png" alt="omegaps" width="20%" align="left"/>
+<img src="omegaps.png" alt="omegaps" width="20%" align="center"/>
 Boolean Circuit DSL for Pattern-Set Mining
 </h1>
-
-<div style="clear: both;"></div>
 
 > Rust reimplementation of the **ΩPs-DSL** from  
 > *"Modeling Pattern Set Mining using Boolean Circuits"*  
