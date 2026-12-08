@@ -1,0 +1,56 @@
+[package]
+name = "omegaps"
+version = "0.1.0"
+edition = "2021"
+description = "Pattern-set mining via Boolean circuits — Rust implementation of ΩPs-DSL"
+authors = ["John O.R. Aoga <john.aoga@uclouvain.be>"]
+license = "MIT"
+
+[[bin]]
+name = "omegaps"
+path = "src/main.rs"
+
+[lib]
+name = "omegaps"
+path = "src/lib.rs"
+
+[dependencies]
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Serialisation
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Bit-packed Boolean vectors (for efficient cover computation)
+bitvec = "1"
+
+# Error handling
+anyhow = "1"
+thiserror = "1"
+
+# MIP solver (feature-gated; install HiGHS: https://highs.dev)
+highs = { version = "1", optional = true }
+
+[dev-dependencies]
+# Property-based testing
+proptest = "1"
+
+# Benchmarking
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[features]
+default = []
+mip = ["highs"]
+
+[[bench]]
+name = "bench_greedy"
+harness = false
+
+[[bench]]
+name = "bench_eval"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = true

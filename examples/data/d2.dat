@@ -1,0 +1,13 @@
+# D2 — Boolean Matrix Factorization dataset (Example 6 from paper)
+# 5 rows × 5 columns binary matrix; no label column (BMF is unsupervised)
+# Format: CP4IM .dat  (space-separated 0/1; no class label)
+#
+# Underlying structure: 2 rank-1 factors
+#   Factor 1: rows {1,2,3}, cols {1,2}
+#   Factor 2: rows {3,4,5}, cols {3,4,5}
+# Expected BMF error for k=2: error=2 (two cells imprecisely covered)
+1 1 0 0 0
+1 1 0 0 0
+1 1 1 1 1
+0 0 1 1 1
+0 0 1 1 1

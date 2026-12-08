@@ -1,0 +1,13 @@
+# D1 — Concept Learning / Rule Learning dataset (Example 2, Figure 2 from paper)
+# 7 transactions, 5 items, last column = class label (1=positive, 0=negative)
+# Format: CP4IM .dat  (space-separated 0/1; last column is label)
+#
+# Positive transactions (label=1): rows 1-4
+# Negative transactions (label=0): rows 5-7
+1 1 1 0 0 1
+0 1 1 0 1 1
+1 0 0 1 0 1
+1 1 0 1 0 1
+0 0 0 0 0 0
+1 1 1 1 1 0
+0 0 1 0 1 0
