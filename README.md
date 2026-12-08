@@ -1,4 +1,7 @@
-# omegaps — Boolean Circuit DSL for Pattern-Set Mining
+<h1>
+<img src="omegaps.png" alt="omegaps" width="20%" align="left"/>
+Boolean Circuit DSL for Pattern-Set Mining
+</h1>
 
 > Rust reimplementation of the **ΩPs-DSL** from  
 > *"Modeling Pattern Set Mining using Boolean Circuits"*  
