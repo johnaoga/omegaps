@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Run a named grid of relaxation experiments, sharded, appending one JSON line per run.
+
+  python relax/sweep.py --grid e1 --data-dir data/cp4im --out e1.jsonl --shard 0 --nshards 4
+  python relax/sweep.py --grid e1 --list            # print the grid size and exit
+
+Grids
+-----
+e1    rounding gap: 13 CP4IM sets x {cl, rl, pdt} x 5 relaxations x seeds, full training data
+e10   stability: 13 sets x {cl, rl} x {exact, wthresh} x 10 seeds x 10 CV folds (test accuracy)
+Finished (dataset, task, method, seed, fold) keys already in --out are skipped, so a killed
+job can simply be resubmitted.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import os
+import sys
+import time
+import traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from omegaps_relax import data as D  # noqa: E402
+from omegaps_relax import relax as R  # noqa: E402
+from run_relax import run_one  # noqa: E402
+
+CP4IM = ["audi", "aust", "hecl", "hepa", "krkp", "lymp", "mush", "prtu", "soyb", "spli", "ttt", "vote", "zoo"]
+TASK_K = {"cl": dict(k=5), "rl": dict(k=5), "pdt": dict(depth=2)}
+OPT = dict(param="logit", lr=0.1, epochs=1000, init="prototype", item_scale=0.3)
+
+
+def grid(name, seeds):
+    if name == "e1":
+        for ds, task, method, seed in itertools.product(CP4IM, TASK_K, R.METHODS, range(seeds)):
+            yield dict(dataset=ds, task=task, method=method, seed=seed, fold=-1)
+    elif name == "e1h":  # follow-up: two-phase hybrid on the E1 grid
+        for ds, task, seed in itertools.product(CP4IM, TASK_K, range(seeds)):
+            yield dict(dataset=ds, task=task, method="hybrid", seed=seed, fold=-1)
+    elif name == "e10":
+        for ds, task, method, seed, fold in itertools.product(CP4IM, ["cl", "rl"], ["exact", "wthresh"],
+                                                              range(seeds), range(10)):
+            yield dict(dataset=ds, task=task, method=method, seed=seed, fold=fold)
+    else:
+        raise ValueError(name)
+
+
+def key(d):
+    return (d["dataset"], d["task"], d["method"], d["seed"], d["fold"])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--grid", required=True)
+    ap.add_argument("--data-dir", default="data/cp4im")
+    ap.add_argument("--out")
+    ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--shard", type=int, default=0)
+    ap.add_argument("--nshards", type=int, default=1)
+    ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--datasets", help="comma-separated subset")
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args()
+    jobs = list(grid(a.grid, a.seeds))
+    if a.datasets:
+        keep = set(a.datasets.split(","))
+        jobs = [j for j in jobs if j["dataset"] in keep]
+    jobs = jobs[a.shard::a.nshards]
+    if a.list:
+        print(len(jobs), "runs in this shard")
+        return
+    done = set()
+    if os.path.exists(a.out):
+        with open(a.out) as f:
+            for line in f:
+                try:
+                    done.add(key(json.loads(line)))
+                except Exception:
+                    pass
+    cache = {}
+    for j in jobs:
+        if key(j) in done:
+            continue
+        ds = j["dataset"]
+        if ds not in cache:
+            cache[ds] = D.load_dat(os.path.join(a.data_dir, f"{ds}.dat"))
+        X, y = cache[ds]
+        Xte = yte = None
+        if j["fold"] >= 0:
+            folds = D.stratified_folds(y, 10, D.CV_SEED)
+            X, y, Xte, yte = D.train_test(X, y, folds, j["fold"])
+        t0 = time.time()
+        try:
+            res, *_ = run_one(X, y, j["task"], method=j["method"], seed=j["seed"], Xte=Xte, yte=yte,
+                              threads=a.threads, **TASK_K[j["task"]], **OPT)
+            res.update(j)
+            res["wall_s"] = time.time() - t0
+        except Exception as e:  # keep the sweep going; record the failure
+            res = dict(j, error=repr(e), trace=traceback.format_exc()[-1500:])
+        with open(a.out, "a") as f:
+            f.write(json.dumps(res) + "\n")
+
+
+if __name__ == "__main__":
+    main()
