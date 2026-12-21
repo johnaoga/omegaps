@@ -126,6 +126,8 @@ def pattern_probs(spec: Spec, th, X):
         logq = torch.log1p(-A.clamp(max=1.0 - 1e-15))
         return torch.exp((1.0 - X) @ logq.T)
     # alpha-gate: S_t = sum_j W_tj x_j  ~ Poisson-binomial; P(S_t >= a) for a = 0..M
+    if PB_METHOD == "dft" or (PB_METHOD == "auto" and spec.m * (spec.M + 2) > 400):
+        return _alpha_probs_dft(spec, th, X)
     N, M = X.shape[0], spec.M
     p = X[:, None, :] * A[None, :, :]  # N x k x m
     q = torch.zeros(N, spec.k, M + 2, dtype=A.dtype)
@@ -137,6 +139,39 @@ def pattern_probs(spec: Spec, th, X):
         q = q * (1 - pj) + shifted * pj
     tail = torch.flip(torch.cumsum(torch.flip(q, [2]), 2), [2])[:, :, : M + 1]  # P(S >= a)
     pi = torch.softmax(th["alpha"], dim=1)  # k x (M+1)
+    return (tail * pi[None]).sum(2)
+
+
+PB_METHOD = "auto"  # "dp" (item-by-item recursion), "dft" (characteristic function), "auto"
+
+
+def _alpha_probs_dft(spec: Spec, th, X):
+    """Exact P(count_t(x) >= alpha_t) via the characteristic function of the Poisson binomial.
+
+    For binary x, count_t(x) = sum_j W_tj x_j with W_tj ~ Bernoulli(A_tj), so for every
+    K-th root of unity w^s:  E[w^(s count)] = prod_{j: x_j=1} (1 - A_tj + A_tj w^s)
+                                          = exp( x . log(1 - A_t + A_t w^s) ),
+    i.e. K complex matmuls N x m x k instead of an m-step recursion. An inverse DFT gives the
+    exact pmf as long as K exceeds the largest possible count (max row sum of X). K is odd, so
+    1 - A + A w^s never vanishes on [0,1] (|.| >= sin(pi / 2K)) and the logs stay finite.
+    """
+    N, M, k = X.shape[0], spec.M, spec.k
+    maxc = int(X.sum(1).max().item()) if N else 0
+    K = maxc + 1 + ((maxc + 1) % 2 == 0)  # odd, > maxc
+    A = th["A"]
+    s = torch.arange(K, dtype=A.dtype)
+    omega = torch.polar(torch.ones_like(s), -2 * torch.pi * s / K)  # K (so ifft inverts)
+    A_c = A.to(torch.complex128)
+    L = torch.log(1 - A_c[None] + A_c[None] * omega[:, None, None])  # K x k x m
+    Z = torch.exp(torch.einsum("nm,skm->nks", X.to(torch.complex128), L))  # N x k x K
+    pmf = torch.fft.ifft(Z, dim=2).real  # pmf[c] = P(count = c), c = 0..K-1
+    # P(count >= a) for a = 0..M (zero beyond maxc)
+    tail = torch.flip(torch.cumsum(torch.flip(pmf, [2]), 2), [2])
+    if M + 1 <= K:
+        tail = tail[:, :, : M + 1]
+    else:
+        tail = torch.cat([tail, torch.zeros(N, k, M + 1 - K, dtype=tail.dtype)], 2)
+    pi = torch.softmax(th["alpha"], dim=1)
     return (tail * pi[None]).sum(2)
 
 

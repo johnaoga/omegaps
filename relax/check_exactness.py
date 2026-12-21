@@ -18,7 +18,10 @@ CASES = [("cl", dict(m=3, k=2)), ("rl", dict(m=3, k=2)), ("pdt", dict(m=2, depth
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
     worst = 0.0
-    for task, kw in CASES:
+    cases = [(t, kw, "auto") for t, kw in CASES]
+    cases += [(t, kw, "dft") for t, kw in CASES if kw.get("soft")]  # both Poisson-binomial paths
+    for task, kw, pb in cases:
+        T.PB_METHOD = pb
         spec = T.Spec(task, **kw)
         for _ in range(5):
             N = 6 if task != "bmf" else kw["n_rows"]

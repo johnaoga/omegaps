@@ -102,9 +102,11 @@ def round_t1(spec, th, X, y, extra=None, check=True):
     F = lambda: T.expected_loss(spec, th, Xt, yt, extra).item()
     f0 = cur = F()
     if spec.soft:
+        # alpha > (largest #items in a row) + 1 never covers anything: same F as maxc + 1
+        a_max = min(spec.M, int(np.asarray(X).sum(1).max()) + 1)
         for t in range(spec.k):
             best_a, best_f = None, None
-            for a in range(spec.M + 1):
+            for a in range(a_max + 1):
                 row = torch.full((spec.M + 1,), -60.0, dtype=torch.float64)
                 row[a] = 60.0
                 th["alpha"][t] = row
