@@ -24,7 +24,7 @@ def _entropy(th):
 
 def fit(spec, X, y, method="exact", seed=0, epochs=600, lr=0.05, tau0=2.0, tau1=50.0,
         tol=1e-7, patience=60, extra=None, log_every=0, param="box", entropy0=0.0,
-        init="uniform", item_scale=0.15):
+        init="uniform", item_scale=0.15, alpha_init="one"):
     """Minimise the mean relaxed error of `method` with Adam.
 
     param="box"   : binary parameters live in [0,1], projected after each step.
@@ -37,7 +37,7 @@ def fit(spec, X, y, method="exact", seed=0, epochs=600, lr=0.05, tau0=2.0, tau1=
     torch.manual_seed(seed)
     Xt = torch.as_tensor(X, dtype=torch.float64)
     yt = None if y is None else torch.as_tensor(y, dtype=torch.float64)
-    th0 = spec.init(seed, item_scale=item_scale, X=X, y=y, how=init)
+    th0 = spec.init(seed, item_scale=item_scale, X=X, y=y, how=init, alpha_init=alpha_init)
     if param == "logit":
         raw = {k_: (v if k_ == "alpha" else torch.logit(v.clamp(1e-4, 1 - 1e-4))) for k_, v in th0.items()}
     else:
@@ -227,6 +227,25 @@ def polish(spec, w, X, y, extra=None, max_sweeps=200, time_limit=None):
                     j = int(np.argmin(errs))
                     if errs[j] < cur - 1e-9:
                         w["alpha"][t] = opts[j]
+                        cur, improved = float(errs[j]), True
+                # joint move: add an item and raise alpha, or drop an item and lower alpha
+                # (a 2-flip that keeps the gate's slack; single flips cannot make it)
+                Cv = T.covers(spec, w, X)
+                a_t = w["A"][t].astype(bool)
+                cnt = (Xf @ a_t.astype(np.float32)).round().astype(np.int64)
+                sgn = np.where(a_t, -1, 1)
+                new_alpha = w["alpha"][t] + sgn
+                ok = (new_alpha >= 0) & (new_alpha <= spec.M)
+                if ok.any():
+                    cand = (cnt[:, None] + sgn[None, :] * Xb) >= new_alpha[None, :]
+                    errs = _errors_with_candidates(spec, w, Cv, t, cand, y).astype(float)
+                    if spec.lam:
+                        errs = errs + spec.lam * (w["A"].sum() + sgn)
+                    errs[~ok] = np.inf
+                    j = int(np.argmin(errs))
+                    if errs[j] < cur - 1e-9:
+                        w["A"][t, j] ^= 1
+                        w["alpha"][t] = new_alpha[j]
                         cur, improved = float(errs[j]), True
         for key in T.BINARY_KEYS[spec.task]:
             if key == "A":

@@ -74,7 +74,7 @@ class Spec:
         return sum(int(np.prod(v)) for kk, v in self.shapes().items() if kk != "alpha")
 
     def init(self, seed: int, item_scale: float = 0.15, dtype=torch.float64, X=None, y=None,
-             how: str = "uniform"):
+             how: str = "uniform", alpha_init: str = "one"):
         """Random start. Selectors/labels near 1/2, alpha near 1. Items:
         how="uniform"   : U(0, item_scale) -- patterns start very general;
         how="prototype" : pattern t starts as a soft copy of a random example (a positive one
@@ -96,7 +96,13 @@ class Spec:
                 th[key] = 0.3 + 0.4 * torch.rand(shp, generator=g, dtype=dtype)
             elif key == "alpha":
                 logits = 0.1 * torch.randn(shp, generator=g, dtype=dtype)
-                logits[:, 1] += 2.0
+                if alpha_init == "one":      # alpha near 1 (an OR of the selected items)
+                    logits[:, 1] += 2.0
+                elif alpha_init == "mid":    # alpha near half the expected #selected items present
+                    mid = max(1, int(round(0.25 * item_scale * self.m)))
+                    logits[:, min(mid, self.M)] += 2.0
+                elif alpha_init != "flat":   # "flat": uniform over 0..M
+                    raise ValueError(alpha_init)
                 th[key] = logits
             else:
                 th[key] = 0.4 + 0.2 * torch.rand(shp, generator=g, dtype=dtype)
