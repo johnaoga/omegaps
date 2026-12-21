@@ -5,7 +5,8 @@ Data: N train + N test examples with d independent fair-coin features. The targe
 [x_J has at least m ones] for a random set J of n features, flipped with probability `noise`.
 m = n is the control (a plain conjunction), where alpha-gates should bring no gain.
 
-Learners (all with the exact relaxation, T1 rounding and 1-flip polish):
+Learners (all with the exact relaxation, T1 rounding and 1-flip polish; alpha-gates also try
+joint item+alpha moves, and cycle restarts through the PORTFOLIO of initialisations):
   alpha-k1   : concept learning with one alpha-gate pattern
   dnf-k      : concept learning with k itemset patterns, k in --dnf-k
 Output: one JSON line per (learner, seed) with train/test error, model size and recovery.
@@ -35,16 +36,32 @@ def make(n_ex, d, J, m, noise, rng):
     return X, y
 
 
-def fit_eval(spec, Xtr, ytr, Xte, yte, seed, restarts, **kw):
-    best = None
+# Initialisation portfolio for alpha-gates, chosen from the E4 pilot (results/e4_pilot): no single
+# start works for every m/n (uniform starts find m ~ n/2, prototype starts near-conjunctions).
+# Each restart uses the next variant; the model with the lowest TRAINING loss is kept.
+PORTFOLIO = [
+    dict(init="uniform", item_scale=0.5, alpha_init="one", entropy0=0.05),
+    dict(init="prototype", item_scale=0.3, alpha_init="one"),
+    dict(init="uniform", item_scale=0.5, alpha_init="mid"),
+    dict(init="uniform", item_scale=0.3, alpha_init="flat"),
+    dict(init="uniform", item_scale=0.5, alpha_init="flat"),
+]
+
+
+def fit_eval(spec, Xtr, ytr, Xte, yte, seed, restarts, portfolio=None, **kw):
+    best, per = None, []
     for r in range(restarts):
-        th, _ = TR.fit(spec, Xtr, ytr, seed=1000 * seed + r, **kw)
+        kw_r = dict(kw)
+        if portfolio:
+            kw_r.update(portfolio[r % len(portfolio)])
+        th, _ = TR.fit(spec, Xtr, ytr, seed=1000 * seed + r, **kw_r)
         w, _, _ = TR.round_t1(spec, th, Xtr, ytr)
         w, cur, _ = TR.polish(spec, w, Xtr, ytr)
+        per.append(cur / len(ytr))
         if best is None or cur < best[1]:
-            best = (w, cur)
-    w, cur = best
-    return w, cur / len(ytr), T.discrete_loss(spec, w, Xte, yte) / len(yte)
+            best = (w, cur, r)
+    w, cur, r_best = best
+    return w, cur / len(ytr), T.discrete_loss(spec, w, Xte, yte) / len(yte), per, r_best
 
 
 def main():
@@ -58,6 +75,8 @@ def main():
     ap.add_argument("--dnf-k", default="1,2,5,10")
     ap.add_argument("--restarts", type=int, default=3)
     ap.add_argument("--epochs", type=int, default=800)
+    ap.add_argument("--no-portfolio", action="store_true",
+                    help="alpha-gates: plain prototype restarts (the first, stopped attempt)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     kw = dict(param="logit", lr=0.1, epochs=a.epochs, init="prototype", item_scale=0.3)
@@ -73,10 +92,14 @@ def main():
         learners += [(f"dnf-k{k}", T.Spec("cl", a.d, k=k)) for k in map(int, a.dnf_k.split(","))]
         for name, spec in learners:
             t0 = time.time()
-            w, tr, te = fit_eval(spec, Xtr, ytr, Xte, yte, seed, a.restarts, **kw)
+            pf = PORTFOLIO if (spec.soft and not a.no_portfolio) else None
+            restarts = a.restarts * (len(PORTFOLIO) if pf else 1)
+            w, tr, te, per, r_best = fit_eval(spec, Xtr, ytr, Xte, yte, seed, restarts, portfolio=pf, **kw)
             sel = (w["A"] == 1) & (w["S"][:, None] == 1)
             res = dict(base, learner=name, train_error=tr, test_error=te, secs=time.time() - t0,
-                       n_literals=int(sel.sum()), n_terms=int((w["S"] == 1).sum()))
+                       n_literals=int(sel.sum()), n_terms=int((w["S"] == 1).sum()),
+                       restarts=restarts, restart_train_errors=per, best_restart=r_best,
+                       best_init=(pf[r_best % len(pf)] if pf else kw.get("init")))
             if spec.soft:
                 items = np.flatnonzero(w["A"][0]).tolist()
                 res.update(items=items, alpha=int(w["alpha"][0]),
