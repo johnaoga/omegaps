@@ -395,8 +395,10 @@ def e7(R):
         g["objective"] = g.get("objective", "cp2019")
         g["objective"] = g["objective"].fillna("cp2019")
         un = g[g.method == "exact-unconstrained"]
-        md(f"Unconstrained CP 2019 objective (gradient): {int((un.errors == 0).sum())} of {len(un)} runs reach 0 errors; "
-           f"{int((~un.feasible.astype(bool)).sum())} of them violate the minimum size (degenerate clusters).")
+        un = un[un.objective == "cp2019"]
+        z0 = un[un.errors == 0]
+        md(f"Unconstrained CP 2019 objective (gradient): {len(z0)} of {len(un)} runs reach 0 errors; "
+           f"{int((~z0.feasible.astype(bool)).sum())} of those violate the minimum size (degenerate clusters).")
         la = g[g.method == "exact-lagrangian"].copy()
         la["n_items_tot"] = la.n_items.apply(lambda v: sum(v) if isinstance(v, list) else None)
         best = la.sort_values(["feasible", "errors", "n_items_tot"], ascending=[False, True, False]) \
