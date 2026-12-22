@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Summary tables for the experiments E0-E10 of the omegaps-relax study.
+"""Summary tables for the experiments E0-E10 of the omegaps-relax study and their follow-ups
+(E4T, E5B, E6B, E7B, E9B, E11, E13, E14, BOUNDS, STATS: see followups.py).
 
   python relax/analysis/summarize.py --results results                  # every experiment
   python relax/analysis/summarize.py --results results --exp E2,E3      # some of them
@@ -635,6 +636,15 @@ SECTIONS = {"progress": progress, "E0": e0, "E1": e1, "E2": e2, "E3": e3, "E4": 
             "E7": e7, "E8": e8, "E9": e9, "E10": e10}
 
 
+def _add_followups():
+    """Follow-up sections (followups.py); STATS last, as it reads the E5 tables written above."""
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.modules.setdefault("summarize", sys.modules[__name__])
+    import followups
+    SECTIONS.update(followups.SECTIONS)
+
+
 def main():
     global OUTDIR
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -642,6 +652,7 @@ def main():
     ap.add_argument("--out", default=None, help="output folder (default: <results>/summary)")
     ap.add_argument("--exp", default="all", help="comma-separated subset, e.g. E1,E5 (default: all)")
     a = ap.parse_args()
+    _add_followups()
     R = a.results
     OUTDIR = a.out or os.path.join(R, "summary")
     os.makedirs(OUTDIR, exist_ok=True)
