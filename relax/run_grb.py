@@ -50,6 +50,7 @@ def main():
     ap.add_argument("--warm-start")
     ap.add_argument("--hamming", type=int)
     ap.add_argument("--min-frac", type=float, help="CC: minimum cluster size as a fraction of N")
+    ap.add_argument("--desc", action="store_true", help="CC: reward 1/(k*m+1) per selected item (see e7_cluster.py)")
     ap.add_argument("--cv-folds", type=int, default=0)
     ap.add_argument("--fold", type=int, default=0)
     ap.add_argument("--log")
@@ -70,12 +71,13 @@ def main():
     if a.task in ("cc", "bmf"):
         y = None
     n_rows = X.shape[0] if a.task == "bmf" else None
-    spec = T.Spec(a.task, X.shape[1], k=a.k, depth=a.depth, soft=a.soft, M=a.M, n_rows=n_rows)
+    lam = -1.0 / (a.k * X.shape[1] + 1) if a.desc else 0.0
+    spec = T.Spec(a.task, X.shape[1], k=a.k, depth=a.depth, soft=a.soft, M=a.M, n_rows=n_rows, lam=lam)
     min_size = G.ceil_frac(a.min_frac, X.shape[0]) if a.min_frac else None
     warm = load_model(a.warm_start) if a.warm_start else None
     t0 = time.time()
     res = G.solve(spec, X, y, time_limit=a.time_limit, threads=a.threads, warm=warm,
-                  log_file=a.log, min_size=min_size, hamming=a.hamming)
+                  log_file=a.log, min_size=min_size, hamming=a.hamming, lam=lam)
     res["wall_s"] = time.time() - t0
     w = res.pop("w")
     n = X.size if a.task == "bmf" else X.shape[0]
@@ -83,6 +85,8 @@ def main():
         res["check_loss"] = T.discrete_loss(spec, w, X, y)
         res["check_ok"] = bool(abs(res["check_loss"] - res["obj"]) < 1e-6 * max(1.0, res["obj"]) + 1e-6)
         if a.task == "cc":
+            res["errors"] = float(T.discrete_errors(spec, w, X, None).sum())
+            res["n_items"] = w["A"].sum(1).tolist()
             sizes = T.covers(spec, w, X).sum(0)
             res["cluster_sizes"] = sizes.tolist()
             res["feasible_min_size"] = bool(min_size is None or (sizes >= min_size).all())
@@ -95,7 +99,7 @@ def main():
             pass
     res.update(dataset=os.path.splitext(os.path.basename(a.data))[0], task=a.task, k=spec.k,
                depth=spec.depth, soft=a.soft, M=spec.M, time_limit=a.time_limit, threads=a.threads,
-               warm_start=a.warm_start, hamming=a.hamming, min_size=min_size, min_frac=a.min_frac,
+               warm_start=a.warm_start, hamming=a.hamming, min_size=min_size, min_frac=a.min_frac, lam=lam,
                n_examples=int(n), error_rate=(res["obj"] / n if res.get("obj") is not None else None),
                cv_folds=a.cv_folds, fold=a.fold, solver="gurobi")
     os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)

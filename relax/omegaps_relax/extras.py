@@ -49,7 +49,7 @@ def fit_cc_minsize(spec, X, s, seed=0, epochs=1000, lr=0.1, init="prototype", it
         P = T.pattern_probs(spec, th, Xt)
         err = (1.0 - T.top_expected(spec, th, P)).sum()
         size = P.sum(0)
-        obj = (err - (mu * size).sum()) / n
+        obj = (err - (mu * size).sum() + spec.lam * th["A"].sum()) / n
         obj.backward()
         opt.step()
         with torch.no_grad():
@@ -76,6 +76,7 @@ def solve_cc_minsize(spec, X, s, seed=0, epochs=1000, lr=0.1, init="prototype", 
     w2, cur, sweeps = TR.polish_generic(spec, w, X, None, extra=pen, time_limit=polish_time)
     sizes = T.covers(spec, w2, X).sum(0)
     errors = float(T.discrete_errors(spec, w2, X, None).sum())
+    # (with spec.lam < 0 the losses above include the description-length reward)
     return dict(fit_s=fit_s, total_s=time.time() - t0, final_mu=mu.tolist(),
                 relaxed_errors=hist[-1][0], relaxed_min_size=hist[-1][1],
                 G_before_round=g0, G_after_round=g1, rounded_constrained_loss=rounded_loss,

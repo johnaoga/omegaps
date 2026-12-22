@@ -14,6 +14,12 @@ for ds in DS:                                     # E7: min-size clustering, 15 
             lines.append((f"e7_{tag}", f"mkdir -p results/e7 && python relax/run_grb.py --data data/cp4im/{ds}.dat "
                           f"--task cc --k {k} --min-frac {fr} --time-limit 900 {T} --log results/e7/{tag}.grb.log "
                           f"--out results/e7/{tag}_grb.json"))
+for ds in DS:                                     # E7b: descriptive objective, min size 10%, 15 min
+    for k in (2, 3, 5):
+        tag = f"{ds}_k{k}_min0.1_desc"
+        lines.append((f"e7d_{tag}", f"mkdir -p results/e7 && python relax/run_grb.py --data data/cp4im/{ds}.dat "
+                      f"--task cc --k {k} --min-frac 0.1 --desc --time-limit 900 {T} --log results/e7/{tag}.grb.log "
+                      f"--out results/e7/{tag}_grb.json"))
 for ds in DS:                                     # E2: cold Gurobi, 20 min
     for task, soft in CIRC:
         tag = f"{ds}_{task}{'_soft' if soft else ''}"

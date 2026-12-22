@@ -51,15 +51,20 @@ def main():
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--epochs", type=int, default=1000)
     ap.add_argument("--polish-time", type=float, default=600)
+    ap.add_argument("--desc", action="store_true",
+                    help="lexicographic descriptive objective: errors first, then maximise the total "
+                         "#items of the descriptions (reward 1/(k*m+1) per item, < one error in total)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(1)
     X, y = D.load_dat(a.data)
     ds = os.path.splitext(os.path.basename(a.data))[0]
-    spec = T.Spec("cc", X.shape[1], k=a.k)
+    lam = -1.0 / (a.k * X.shape[1] + 1) if a.desc else 0.0
+    spec = T.Spec("cc", X.shape[1], k=a.k, lam=lam)
     s = int(math.ceil(a.min_frac * X.shape[0]))
     for seed in range(a.seeds):
-        base = dict(dataset=ds, k=a.k, min_frac=a.min_frac, min_size=s, seed=seed, n=int(X.shape[0]))
+        base = dict(dataset=ds, k=a.k, min_frac=a.min_frac, min_size=s, seed=seed, n=int(X.shape[0]),
+                    objective="desc" if a.desc else "cp2019", lam=lam)
         # (a) unconstrained CP 2019 objective
         t0 = time.time()
         th, _ = TR.fit(spec, X, None, seed=seed, epochs=a.epochs, lr=0.1, param="logit",
@@ -67,7 +72,8 @@ def main():
         w, _, _ = TR.round_t1(spec, th, X, None)
         w, cur, _ = TR.polish(spec, w, X, None, time_limit=a.polish_time)
         sizes = T.covers(spec, w, X).sum(0)
-        res = dict(base, method="exact-unconstrained", errors=cur, secs=time.time() - t0,
+        errs = float(T.discrete_errors(spec, w, X, None).sum())
+        res = dict(base, method="exact-unconstrained", errors=errs, loss=cur, secs=time.time() - t0,
                    cluster_sizes=sizes.tolist(), feasible=bool((sizes >= s).all()),
                    n_items=w["A"].sum(1).tolist(), **label_agreement(spec, w, X, y))
         with open(a.out, "a") as f:
