@@ -232,11 +232,16 @@ def fit_checklist(max_items=10, time_limit=600):
     return f
 
 
-def fit_loh(hidden, epochs=200, lr=0.1, noise_w=0.8, temp0=0.8, temp_decay=0.996, min_temp=0.25, batch=256):
+def fit_loh(hidden, epochs=200, lr=0.0766, noise_w=0.4885, temp0=0.8084, temp_decay=0.9973, min_temp=0.3045,
+            batch=256, negations=False):
     """Logic of Hypotheses (Bizzaro et al., KR 2026; github dbizzaro/LoH): their AndOrModel as a DNF
-    (AND layer of `hidden` units over items and their negations, then OR), Gumbel-noise training
-    with temperature annealing as in their uciml script, fixed hyperparameters (mid-range of their
-    search space; no tuning). Prediction: the evaluated model rounded at 0.5, as in their predict()."""
+    (AND layer of `hidden` units, then OR, one output as in their --dnf --binaryclassification runs),
+    Gumbel-noise training with temperature annealing as in their uciml_experiment.py. Fixed
+    hyperparameters: the median of their tuned DNF configurations (experiments/results/
+    uciml_results_dnf.json, 6 datasets); no per-dataset tuning. No negations, as in all their reported
+    runs: with negations the model collapsed to a constant prediction on every dataset we tried
+    (results kept as loh5-neg / loh64-neg), and our binarisation already holds each item's complement.
+    Prediction: the evaluated model rounded at 0.5, as in their predict()."""
     def f(Xtr, ytr, seed):
         import torch
         for name in ("wandb", "ucimlrepo"):
@@ -249,7 +254,7 @@ def fit_loh(hidden, epochs=200, lr=0.1, noise_w=0.8, temp0=0.8, temp_decay=0.996
         torch.set_num_threads(1)
         X = torch.tensor(Xtr, dtype=torch.float)
         Y = torch.tensor(ytr, dtype=torch.float).reshape(-1, 1)
-        model = AndOrModel([Xtr.shape[1], hidden, 1], None, torch.device("cpu"), "and", True)
+        model = AndOrModel([Xtr.shape[1], hidden, 1], None, torch.device("cpu"), "and", negations)
         opt = torch.optim.Adam(model.parameters(), lr=lr)
         crit = torch.nn.BCELoss()
         temp = temp0
