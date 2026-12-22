@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--greedy-time", type=float, default=3600)
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--gurobi", action="store_true", help="also run Gurobi (license: ~2 sessions)")
+    ap.add_argument("--mip-only", action="store_true", help="skip gradient and greedy (rerun of the MIP part)")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     combos = [(p, task, seed) for p in POINTS for task in ("cl", "rl") for seed in range(3)]
@@ -85,6 +86,13 @@ def main():
         print(json.dumps({k_: row.get(k_) for k_ in ("axis", "N", "m", "k", "task", "method", "error", "secs")}),
               flush=True)
 
+    if a.mip_only:
+        dat = os.path.join(a.workdir, "data", f"N{N}_m{m}_s{seed}.dat")
+        if not os.path.exists(dat):
+            write_dat(dat + ".tmp", X, y)
+            os.replace(dat + ".tmp", dat)
+        mip_part(a, task, k, tag, dat, emit)
+        return
     # gradient
     t0 = time.time()
     res, *_ = run_one(X, y, task, k=k, method="exact", seed=seed, epochs=a.epochs, lr=0.1, param="logit",
@@ -107,6 +115,11 @@ def main():
         r = json.load(open(js))
         emit(method="omegaps-greedy", error=r["error"], secs=time.time() - t0, timed_out=r["timed_out"])
     if N <= a.mip_max_n:
+        mip_part(a, task, k, tag, dat, emit)
+
+
+def mip_part(a, task, k, tag, dat, emit):
+    if True:
         js = os.path.join(a.workdir, f"{tag}_highs.json")
         t0 = time.time()
         subprocess.run([a.omegaps, "run", task, "--data", dat, "--k", str(k), "--solver", "mip",
