@@ -94,7 +94,6 @@ def e1(R):
         polished=("polished_loss", "mean")).reset_index()
     for c in ("relaxed", "own_round", "t1_round", "polished"):
         g[c] = 100 * g[c]
-    g["t1_never_worse_than_F"] = None
     md("Mean % training error over runs (k = 5, depth-2 trees, 1000 epochs, prototype init).")
     md(table(g))
     save(g, "e1_by_task_method.csv", R)
