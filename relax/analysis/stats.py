@@ -28,8 +28,7 @@ import pandas as pd
 from scipy import stats
 
 MAIN = ["ripper", "brs", "cart5", "cart3", "corels", "drnet", "rlnet10", "rlnet5", "greedyrl",
-        "omegaps-greedy-rl", "omegaps-greedy-cl", "checklist", "loh5", "loh64", "dibrl", "dibrl8",
-        "rulenaps-car"]
+        "omegaps-greedy-rl", "omegaps-greedy-cl", "checklist", "loh5", "loh64", "dibrl", "dibrl8"]
 GRAD = ["grad-exact-cl-soft", "grad-exact-rl", "grad-hybrid-rl", "grad-hybrid-cl", "grad-exact-cl",
         "grad-wthresh-rl", "grad-wthresh-cl", "grad-exact-rl-soft"]
 

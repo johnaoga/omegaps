@@ -205,14 +205,27 @@ def fit_checklist(max_items=10, time_limit=600):
         ds = BinaryDataset(df, target_name="y", pos_label=1, already_binarized=True)
         mip = ChecklistMIP(ds, cost_func="01", solver="CBC")
         mip.build_problem(N_constraint=MaxNumFeatureConstraint("<=", max_items))
-        mip.solve(max_seconds=time_limit, display_progress=False)
+        # The authors' solve() with the search-progress log off: python-mip calls that log's callback
+        # from a CBC thread with no Python thread state, which aborts the process on some instances
+        # (hepa, lymp, spli: "PyGILState_Release ... no thread-state"). The gap comes from the
+        # objective bound instead of the log. Same settings as solve(): 1 thread, emphasis 1, seed 42.
+        mdl = mip.m_vars["model"]
+        mdl.store_search_progress_log = False
+        mdl.threads, mdl.emphasis, mdl.seed, mdl.verbose = 1, 1, 42, 0
+        mdl.optimize(max_seconds=time_limit)
+        if not mdl.num_solutions:
+            raise RuntimeError("checklist MIP: no feasible solution within the time limit")
+        mip.solved = True
+        mip.lamb = np.array([v.x for v in mip.m_vars["lamb"]])
+        mip.M = mip.m_vars["M"].x
+        mip.N = mip.m_vars["N"].x
+        ub, lb = mdl.objective_value, mdl.objective_bound
+        gap = 1.0 if ub == 0 else float((ub - lb) / ub)  # the authors' get_optimality_gap formula
+        # Checklist() reads the progress log for its summary: give it the final bounds as one row
+        mip.get_progress_logs = lambda: pd.DataFrame(dict(t=[float(time_limit)], lb=[lb], ub=[ub]))
         chk = mip.to_checklist()
         used = [cols.index(c) for c in chk.get_selected_cols()]
         M = int(chk.M)
-        try:
-            gap = float(mip.get_optimality_gap())
-        except Exception:
-            gap = None
         size = dict(n_rules=1, n_literals=len(used), threshold=M, mip_gap=gap)
         pred = lambda X: (X[:, used].sum(1) >= M).astype(int) if used else np.full(len(X), int(M <= 0))  # noqa: E731
         return pred, size
@@ -263,12 +276,21 @@ def fit_loh(hidden, epochs=200, lr=0.1, noise_w=0.8, temp0=0.8, temp_decay=0.996
     return f
 
 
-def rulenaps_rules(Xtr, ytr, seed, epochs=20, workdir=None, hor=0.3, ver=0.5, psi=1.0, hidden=-1, lr=0.001):
+def sparse_columns(Xtr):
+    """The sparse binarization: keep the items whose training support is at most 1/2. On every
+    CP4IM dataset here each dropped item is a function of the kept ones (it is the complement of a
+    binary attribute's other item, or the most frequent value of a one-hot group), so no information
+    is lost; the density falls from 0.18-0.50 to 0.07-0.33."""
+    return np.flatnonzero(Xtr.mean(0) <= 0.5)
+
+
+def rulenaps_rules(Xtr, ytr, seed, epochs=50, workdir=None, hor=0.3, ver=0.5, psi=0.5, hidden=-1, lr=0.001,
+                   sparse=False, batch=32):
     """RuleNaps (Paulus, Fischer, Vreeken, KDD 2026; github s8lu/rulenaps, tag KDD) on the training
-    fold with the label as two extra items (m: y = 1, m + 1: y = 0), the authors' default
-    hyperparameters (lr 1e-3, horizontal/vertical decay 0.3/0.5, psi 1, 20 epochs, hidden size
-    min(1000, #items / 2)) and their rule extraction (dynamic thresholds). Returns [(head, tail)]
-    as lists of item indices."""
+    fold with the label as two extra items (m: y = 1, m + 1: y = 0), with the configuration of the
+    authors' experiment scripts and their rule extraction (dynamic thresholds, tau 0.2, delta 0.01).
+    `sparse` keeps only items of support <= 1/2 (sparse_columns). Returns [(head, tail)] as lists of
+    original item indices. Not used in E5: see relax/analysis/rulenaps_sanity.py."""
     import tempfile
     import torch
     src = os.path.join(BASE, "rulenaps", "src")
@@ -280,6 +302,9 @@ def rulenaps_rules(Xtr, ytr, seed, epochs=20, workdir=None, hor=0.3, ver=0.5, ps
     from utils.result_generation import binarize_tensor_with_dynamic_thresholds
     utils.seed.fix_random_seed(seed)
     torch.set_num_threads(1)
+    m_full = Xtr.shape[1]
+    cols = sparse_columns(Xtr) if sparse else np.arange(m_full)
+    Xtr = Xtr[:, cols]
     m = Xtr.shape[1]
     rng = np.random.default_rng(seed)
     order = rng.permutation(len(Xtr))
@@ -290,13 +315,17 @@ def rulenaps_rules(Xtr, ytr, seed, epochs=20, workdir=None, hor=0.3, ver=0.5, ps
             items = np.flatnonzero(Xtr[i]).tolist() + [m if ytr[i] == 1 else m + 1]
             f.write(" ".join(map(str, items)) + "\n")
     cpu = torch.device("cpu")
+    # BASE_PARAMETERS of the authors' utils/experiments/experiments.py (the configuration behind the
+    # paper's experiments: loss_version 2, psi 0.5, tail decay 0.3, duplicate regularisation 1),
+    # not main.py's defaults (loss_version 0, psi 1, outside the paper's range (0, 1/2]).
     P = NetworkParameters(data_file=path, learning_rate=lr, gamma=1.0, horizontal_weight_decay_head=hor,
-                          vertical_weight_decay_head=ver, vertical_weight_decay_tail=0.0, epochs=epochs,
+                          vertical_weight_decay_head=ver, vertical_weight_decay_tail=0.3, epochs=epochs,
                           hidden_dim_head=hidden, hidden_dim_tail=1, train_set_size=0.9, validation_set_size=0.1,
-                          train_batch_size=32, validation_batch_size=64, log_interval=None,
+                          train_batch_size=batch, validation_batch_size=64, log_interval=10000,
                           base_name=os.path.join(wd, "train"), device_cpu=cpu, device_gpu=cpu,
-                          ground_truth_file=None, psi=psi, disable_bias=True, duplicate_regularization_rate=0.0,
-                          verbose=False, learning_rate_pretraining=0.0, epochs_pretraining=0)
+                          ground_truth_file=None, path_to_model=None, loss_version=2, psi=psi, disable_bias=True,
+                          duplicate_regularization_rate=1.0, perform_validation_runs=True, verbose=False,
+                          save_weights=False, learning_rate_pretraining=0.01, epochs_pretraining=0)
     _, weights_head, _, _, _ = learn_destructive_net(P)
     with torch.no_grad():
         hb, tb = binarize_tensor_with_dynamic_thresholds(weights_head, masking_threshold=0.2, dynamic_threshold_delta=0.01)
@@ -305,7 +334,8 @@ def rulenaps_rules(Xtr, ytr, seed, epochs=20, workdir=None, hor=0.3, ver=0.5, ps
         h = torch.nonzero(hn).view(-1).tolist()
         t = torch.nonzero(tn).view(-1).tolist()
         if h or t:
-            rules.append((h, t))
+            back = lambda L: [int(cols[i]) if i < m else m_full + (i - m) for i in L]
+            rules.append((back(h), back(t)))  # original item indices; labels are m_full, m_full + 1
     return rules
 
 
@@ -341,7 +371,7 @@ def _car_classifier(rules, Xtr, ytr, m):
     return pred, cls
 
 
-def fit_rulenaps_car(Xtr, ytr, seed):
+def fit_rulenaps_car(Xtr, ytr, seed, sparse=False):
     """RuleNaps (authors' code) adapted to classification: the label is two extra items and the
     mined rules with a label consequent act as class-association rules. The configuration is
     chosen from RULENAPS_GRID by accuracy on an inner 20 % split of the training fold (ties: the
@@ -353,13 +383,13 @@ def fit_rulenaps_car(Xtr, ytr, seed):
     a, b = idx[:cut], idx[cut:]
     best = None
     for gi, cfg in enumerate(RULENAPS_GRID):
-        rules = rulenaps_rules(Xtr[a], ytr[a], seed, **cfg)
+        rules = rulenaps_rules(Xtr[a], ytr[a], seed, sparse=sparse, **cfg)
         pred, _ = _car_classifier(rules, Xtr[a], ytr[a], m)
         acc = float((pred(Xtr[b]) == ytr[b]).mean())
         if best is None or acc > best[0]:
             best = (acc, gi)
     cfg = RULENAPS_GRID[best[1]]
-    rules = rulenaps_rules(Xtr, ytr, seed, **cfg)
+    rules = rulenaps_rules(Xtr, ytr, seed, sparse=sparse, **cfg)
     pred, cls = _car_classifier(rules, Xtr, ytr, m)
     return pred, dict(n_rules=len(cls), n_literals=int(sum(len(h) for h, _, _ in cls)),
                       n_rules_mined=len(rules), n_rules_with_label=int(sum(any(i >= m for i in h + t) for h, t in rules)),
@@ -441,7 +471,8 @@ METHODS = {"ripper": fit_ripper, "corels": fit_corels, "brs": fit_brs, "greedyrl
            "cart3": fit_cart(3), "cart5": fit_cart(5), "drnet": fit_drnet,
            "rlnet5": fit_rlnet(5), "rlnet10": fit_rlnet(10),
            "checklist": fit_checklist(), "loh5": fit_loh(5), "loh64": fit_loh(64),
-           "dibrl": fit_dibrl(), "dibrl8": fit_dibrl(n_and=8, n_or=8), "rulenaps-car": fit_rulenaps_car}
+           "dibrl": fit_dibrl(), "dibrl8": fit_dibrl(n_and=8, n_or=8), "rulenaps-car": fit_rulenaps_car,
+           "rulenaps-car-sparse": lambda X, y, s: fit_rulenaps_car(X, y, s, sparse=True)}
 
 
 def main():
