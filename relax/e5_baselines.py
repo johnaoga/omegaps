@@ -71,7 +71,7 @@ def fit_corels(Xtr, ytr, seed):
 
 def fit_brs(Xtr, ytr, seed):
     from imodels import BayesianRuleSetClassifier
-    clf = BayesianRuleSetClassifier(n_rules=1000, num_iterations=1000, random_state=seed)
+    clf = BayesianRuleSetClassifier(n_rules=1000, num_iterations=1000, maxlen=3, random_state=seed)
     clf.fit(Xtr, ytr)
     rules = getattr(clf, "rules_", [])
     nlit = 0
