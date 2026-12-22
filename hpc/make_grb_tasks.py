@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write results/grb_queue/tasks.txt: every Gurobi solve of E7, E2, E8 and E3, in that order.
+"""Write results/grb_queue/tasks.txt: every Gurobi solve of E7, E2, E8, E3 and the follow-up bounds, in that order.
 Time limits are shorter than the first plan (license: 2 sessions), threads = $GRB_THREADS."""
 import os
 
@@ -32,6 +32,21 @@ for ds in DS:                                     # E8: BMF warm-started from th
         lines.append((f"e8_{ds}_k{k}", f"bash hpc/e8_grb_task.sh {ds} {k} 900"))
 for i in range(65):                               # E3: gradient model as MIP start, 10 min (compared with cold E2 at 10 min)
     lines.append((f"e3_{i}", f"bash hpc/e3_grb_task.sh {i} 600"))
+# Follow-up: local optimality certificates (Hamming radius 5 and 20 around the E3 gradient model,
+# 5 min each) for every circuit, and the decomposition lower bound imposed on a warm-started MIP
+# (blocks of 40 rows, 30 s per block, then 5 min) for the 10 datasets with at most 1000 rows.
+SMALL = set("audi aust hecl hepa lymp prtu soyb ttt vote zoo".split())
+for mode in ("cert", "lbdec"):
+    for ds in DS:
+        if mode == "lbdec" and ds not in SMALL:
+            continue
+        for task, soft in CIRC:
+            tag = f"{ds}_{task}{'_soft' if soft else ''}"
+            kk = "--depth 2" if task == "pdt" else "--k 5"
+            extra = "--radii 5,20" if mode == "cert" else "--block 40 --block-time 30"
+            lines.append((f"{mode}_{tag}", f"mkdir -p results/grb_bounds && python relax/grb_bounds.py {mode} "
+                          f"--data data/cp4im/{ds}.dat --task {task} {kk} {soft} --warm results/e3/{tag}/model.json "
+                          f"{extra} --time-limit 300 --tag {tag} --out results/grb_bounds/{mode}.jsonl"))
 os.makedirs("results/grb_queue", exist_ok=True)
 with open("results/grb_queue/tasks.txt", "w") as f:
     for tid, cmd in lines:
