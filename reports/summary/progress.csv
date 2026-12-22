@@ -4,7 +4,7 @@ E1,relaxation runs,1950,1950,complete
 E1,two-phase hybrid runs,390,390,complete
 E2,gradient runs (4 inits x 10 seeds),2600,2600,complete
 E2,HiGHS cold 1 h,65,65,complete
-E2,Gurobi cold 20 min,38,65,partial
+E2,Gurobi cold 20 min,54,65,partial
 E3,HiGHS warm 1 h,65,65,complete
 E3,"HiGHS local branching (lb1, lb2)",65,65,complete
 E3,Gurobi warm 10 min,0,65,missing

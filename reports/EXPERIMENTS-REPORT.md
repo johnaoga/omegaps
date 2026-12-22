@@ -15,14 +15,13 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E6 | Itemset trees against DL8.5 and CART | 1,170 folds + omegaps CV | Done | Depth-2 itemset trees beat optimal depth-2 DL8.5 trees (train 90.3 vs 88.2, test 85.9 vs 84.7). DL8.5 on item pairs is better still (91.5 / 87.6) |
 | E7 | Exactly-one clustering with a minimum size | 117 settings × 5 seeds + 117 Gurobi | Done | The CP 2019 objective is degenerate; a minimum size fixes it. Gurobi proves optima on small data and is better there; the gradient wins only where Gurobi times out (krkp, mush, spli) |
 | E8 | Boolean matrix factorisation | 39 settings | Gurobi pending | Gradient beats ASSO on 32 of 39 and omegaps greedy on 34 of 35, but ASSO + polish beats it on 24 of 39 |
-| E9 | Scaling | 108 settings | HiGHS 90 of 96 (reruns running) | Gradient time per epoch grows as N^0.54. 10⁶ rows train in 16–19 min. HiGHS cannot cope at N ≥ 30k |
+| E9 | Scaling | 108 settings | Done (HiGHS: no result at N = 100k in 8 h) | Gradient time per epoch grows as N^0.54. 10⁶ rows train in 16–19 min. HiGHS cannot cope at N ≥ 30k |
 | E10 | Stability over seeds and folds | 5,200 | Done | Exact beats weighted threshold on test accuracy (cl 87.4 vs 86.7; rl 86.6 vs 86.5), with lower seed variance |
 
 **Still running** when this snapshot was taken:
 - The Gurobi queue (two workers; the WLS academic license allows two sessions): E2 cold at 38 of 65, then E8 warm (39) and E3 warm (65).
-- The E9 HiGHS reruns for the six N = 100k settings.
 
-The progress table (`summary/progress.md`) lists runs found against runs planned for every component. Rerun the summary script once these jobs end.
+The progress table (`summary/progress.md`) lists runs found against runs planned for every component. Rerun the summary script once the queue ends.
 
 ## Setup common to all experiments
 
@@ -339,20 +338,25 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 | 1,000 | 113 | 31 | 289 | 144 | 619 | 54 |
 | 10,000 | 1,356 | 37 | 3,514 | 4,691 | 760 | 496 |
 | 30,000 | 1,516 | 52 | 10,935 | 14,428 | 4,619 | 1,516 |
-| 100,000 | 11,794 | 223 | 35,998 | (rerun running) | — | 5,012 |
+| 100,000 | 11,794 | 223 | 35,998 | no result in 8 h | > 28,800 | 5,012 |
 | 1,000,000 | 113,043 | 971 | 369,303 | not run | — | 49,945 |
 
 - Gradient time per epoch grows as **N^0.54**.
   - m axis: from 43 s (m = 25) to 742 s (m = 800).
   - k axis: from 28 s (k = 2) to 113 s (k = 40).
 - Along k, the gradient error falls to the planted error once k ≥ 10 (513 against 514).
-- HiGHS overran its 600 s limit badly at N ≥ 30k (up to 2 h) and at m = 800. It ran out of memory at k = 40 (rl). These runs are being redone with 8 h and 64 GB.
+- HiGHS ignores its 600 s limit on large models:
+  - N = 30k: 1.3–2 h;
+  - m = 800: about 3 h;
+  - k = 40: 0.8–2.3 h, and the rl runs first ran out of 24 GB.
+
+  They were redone with 8 h and 64 GB. At N = 100k all 6 runs still produced no result within 8 h.
 
 **Findings.**
 1. **The gradient method scales.** 10⁶ rows train in 16–19 minutes on one core, and time grows sublinearly in N per epoch.
 2. **It does not always find the planted model.** With k = 5 its error is 1–2.7× the planted model's error: it hits the planted model exactly at N = 30k (cl), but stays at 2.3× at 10⁶ rows. With k ≥ 10 terms it reaches the planted error.
 3. **Greedy is fast but poor.** It is about 3× worse than the gradient on error.
-4. **HiGHS stops being useful beyond about 10⁴ rows,** where its incumbent becomes worse than greedy's.
+4. **HiGHS stops being useful beyond about 10⁴ rows,** where its incumbent becomes worse than greedy's. At 10⁵ rows it gives no model at all within 8 h.
 
 ## E10 — stability over seeds and CV folds
 
@@ -403,7 +407,7 @@ All changes are on branch `experiments` of `omegaps`.
   - `hpc/env.sh` for the CECI modules.
   - sbatch scripts for every experiment.
   - `hpc/make_grb_tasks.py` and `hpc/grb_worker.sbatch`.
-  - Reruns: `hpc/e9_mip_rerun.sbatch`.
+  - Reruns: `hpc/e9_mip_rerun.sbatch` (`relax/e9_scaling.py --mip-only`).
 - **Analysis:** `relax/analysis/summarize.py` (see below).
 
 ## Reproduce

@@ -155,7 +155,8 @@ def progress(R):
     save(df, "progress.csv", R)
     md("Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). "
        "E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy "
-       "is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model.")
+       "is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model. "
+       "E9 HiGHS at N = 100k gives no result within 8 h despite its 600 s limit (6 settings).")
     md(table(df, floatfmt=".0f"))
 
 

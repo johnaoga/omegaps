@@ -1,6 +1,6 @@
 ## Progress — runs found against runs planned
 
-Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model.
+Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model. E9 HiGHS at N = 100k gives no result within 8 h despite its 600 s limit (6 settings).
 
 | experiment   | component                                             |   found |   planned | status   |
 |:-------------|:------------------------------------------------------|--------:|----------:|:---------|
@@ -9,7 +9,7 @@ Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks
 | E1           | two-phase hybrid runs                                 |     390 |       390 | complete |
 | E2           | gradient runs (4 inits x 10 seeds)                    |    2600 |      2600 | complete |
 | E2           | HiGHS cold 1 h                                        |      65 |        65 | complete |
-| E2           | Gurobi cold 20 min                                    |      38 |        65 | partial  |
+| E2           | Gurobi cold 20 min                                    |      54 |        65 | partial  |
 | E3           | HiGHS warm 1 h                                        |      65 |        65 | complete |
 | E3           | HiGHS local branching (lb1, lb2)                      |      65 |        65 | complete |
 | E3           | Gurobi warm 10 min                                    |       0 |        65 | missing  |

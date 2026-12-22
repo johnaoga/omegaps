@@ -2,7 +2,7 @@
 
 ## Progress — runs found against runs planned
 
-Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model.
+Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model. E9 HiGHS at N = 100k gives no result within 8 h despite its 600 s limit (6 settings).
 
 | experiment   | component                                             |   found |   planned | status   |
 |:-------------|:------------------------------------------------------|--------:|----------:|:---------|
@@ -11,7 +11,7 @@ Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks
 | E1           | two-phase hybrid runs                                 |     390 |       390 | complete |
 | E2           | gradient runs (4 inits x 10 seeds)                    |    2600 |      2600 | complete |
 | E2           | HiGHS cold 1 h                                        |      65 |        65 | complete |
-| E2           | Gurobi cold 20 min                                    |      38 |        65 | partial  |
+| E2           | Gurobi cold 20 min                                    |      54 |        65 | partial  |
 | E3           | HiGHS warm 1 h                                        |      65 |        65 | complete |
 | E3           | HiGHS local branching (lb1, lb2)                      |      65 |        65 | complete |
 | E3           | Gurobi warm 10 min                                    |       0 |        65 | missing  |
@@ -157,22 +157,22 @@ Errors (counts). grad: exact relaxation + T1 + polish, 10 seeds per init; unifor
 | prtu      | cl        |          40 |           50.0 |             53.0 |         38.0 |           44.0 |        38.0 |             2.1 |      34 | False       |         0.6 |    3600.2 |     34.0 |           23.8 |          0.0 |     1200.3 |
 | prtu      | rl        |          40 |           44.0 |             49.5 |         38.0 |           46.5 |        38.0 |             2.6 |      36 | False       |         0.6 |    3600.2 |     36.0 |           15.0 |          0.0 |     1200.8 |
 | prtu      | pdt       |          40 |           53.0 |             55.5 |         47.0 |           56.0 |        47.0 |             3.3 |      45 | False       |         0.4 |    3600.2 |     43.0 |           43.0 |          1.0 |      670.1 |
-| prtu      | cl-soft   |          40 |           38.0 |             44.0 |         41.0 |           46.0 |        38.0 |            13.6 |      32 | False       |         0.5 |    3600.1 |    nan   |          nan   |        nan   |      nan   |
-| prtu      | rl-soft   |          40 |           47.0 |             55.5 |         45.0 |           53.0 |        45.0 |            14.7 |      39 | False       |         0.6 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
-| soyb      | cl        |          40 |           92.0 |             92.0 |         16.0 |           26.0 |        16.0 |             2.4 |      16 | False       |         0.9 |    3601.1 |    nan   |          nan   |        nan   |      nan   |
-| soyb      | rl        |          40 |           72.0 |             92.0 |         16.0 |           40.5 |        16.0 |             2.8 |      21 | False       |         0.9 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
-| soyb      | pdt       |          40 |           87.0 |             92.0 |         43.0 |           87.0 |        43.0 |             3.5 |      38 | False       |         0.9 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
-| soyb      | cl-soft   |          40 |           36.0 |             92.0 |         19.0 |           26.5 |        19.0 |            23.4 |       6 | False       |         0.7 |    3600.3 |    nan   |          nan   |        nan   |      nan   |
-| soyb      | rl-soft   |          40 |           60.0 |             92.0 |         11.0 |           30.0 |        11.0 |            24.6 |       9 | False       |         0.9 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
-| spli      | cl        |          40 |          537.0 |            917.5 |        500.0 |          574.0 |       500.0 |            10.4 |    1535 | False       |         1.0 |    3602.7 |    nan   |          nan   |        nan   |      nan   |
-| spli      | rl        |          40 |          508.0 |            509.0 |        117.0 |          333.0 |       117.0 |            10.9 |    1655 | False       |         1.0 |    3605.1 |    nan   |          nan   |        nan   |      nan   |
-| spli      | pdt       |          40 |          508.0 |            509.0 |        172.0 |          509.0 |       172.0 |            12.3 |    1655 | False       |         1.0 |    3606.5 |    nan   |          nan   |        nan   |      nan   |
-| spli      | cl-soft   |          40 |          145.0 |            157.0 |        143.0 |          164.5 |       143.0 |           881.0 |    1650 | False       |         1.0 |    3601.8 |    nan   |          nan   |        nan   |      nan   |
-| spli      | rl-soft   |          40 |          132.0 |            162.5 |         81.0 |          171.0 |        81.0 |           861.6 |     491 | False       |         1.0 |    3601.8 |    nan   |          nan   |        nan   |      nan   |
-| ttt       | cl        |          40 |          332.0 |            332.0 |        156.0 |          220.5 |       156.0 |             2.3 |      92 | False       |         1.0 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
-| ttt       | rl        |          40 |          246.0 |            332.0 |        154.0 |          271.0 |       154.0 |             2.9 |     168 | False       |         1.0 |    3600.3 |    nan   |          nan   |        nan   |      nan   |
-| ttt       | pdt       |          40 |          282.0 |            332.0 |        245.0 |          282.0 |       245.0 |             3.2 |     244 | False       |         1.0 |    3644.4 |    nan   |          nan   |        nan   |      nan   |
-| ttt       | cl-soft   |          40 |          187.0 |            248.5 |        165.0 |          240.0 |       165.0 |            18.7 |     164 | False       |         1.0 |    3600.4 |    nan   |          nan   |        nan   |      nan   |
+| prtu      | cl-soft   |          40 |           38.0 |             44.0 |         41.0 |           46.0 |        38.0 |            13.6 |      32 | False       |         0.5 |    3600.1 |     29.0 |           15.0 |          0.0 |     1202.7 |
+| prtu      | rl-soft   |          40 |           47.0 |             55.5 |         45.0 |           53.0 |        45.0 |            14.7 |      39 | False       |         0.6 |    3600.2 |     26.0 |           15.0 |          0.0 |     1200.6 |
+| soyb      | cl        |          40 |           92.0 |             92.0 |         16.0 |           26.0 |        16.0 |             2.4 |      16 | False       |         0.9 |    3601.1 |     16.0 |            2.0 |          0.0 |     1200.2 |
+| soyb      | rl        |          40 |           72.0 |             92.0 |         16.0 |           40.5 |        16.0 |             2.8 |      21 | False       |         0.9 |    3600.2 |     16.0 |            2.0 |          0.0 |     1200.3 |
+| soyb      | pdt       |          40 |           87.0 |             92.0 |         43.0 |           87.0 |        43.0 |             3.5 |      38 | False       |         0.9 |    3600.2 |     40.0 |            3.5 |          0.0 |     1200.4 |
+| soyb      | cl-soft   |          40 |           36.0 |             92.0 |         19.0 |           26.5 |        19.0 |            23.4 |       6 | False       |         0.7 |    3600.3 |      5.0 |            5.0 |          1.0 |      961.6 |
+| soyb      | rl-soft   |          40 |           60.0 |             92.0 |         11.0 |           30.0 |        11.0 |            24.6 |       9 | False       |         0.9 |    3600.2 |      7.0 |            2.0 |          0.0 |     1200.4 |
+| spli      | cl        |          40 |          537.0 |            917.5 |        500.0 |          574.0 |       500.0 |            10.4 |    1535 | False       |         1.0 |    3602.7 |   1541.0 |            1.0 |          0.0 |     1204.3 |
+| spli      | rl        |          40 |          508.0 |            509.0 |        117.0 |          333.0 |       117.0 |            10.9 |    1655 | False       |         1.0 |    3605.1 |   1153.0 |            1.0 |          0.0 |     1204.8 |
+| spli      | pdt       |          40 |          508.0 |            509.0 |        172.0 |          509.0 |       172.0 |            12.3 |    1655 | False       |         1.0 |    3606.5 |    947.0 |            1.0 |          0.0 |     1203.1 |
+| spli      | cl-soft   |          40 |          145.0 |            157.0 |        143.0 |          164.5 |       143.0 |           881.0 |    1650 | False       |         1.0 |    3601.8 |    559.0 |            1.0 |          0.0 |     1200.4 |
+| spli      | rl-soft   |          40 |          132.0 |            162.5 |         81.0 |          171.0 |        81.0 |           861.6 |     491 | False       |         1.0 |    3601.8 |   1473.0 |            1.0 |          0.0 |     1200.2 |
+| ttt       | cl        |          40 |          332.0 |            332.0 |        156.0 |          220.5 |       156.0 |             2.3 |      92 | False       |         1.0 |    3600.2 |     92.0 |            0.0 |          0.0 |     1200.4 |
+| ttt       | rl        |          40 |          246.0 |            332.0 |        154.0 |          271.0 |       154.0 |             2.9 |     168 | False       |         1.0 |    3600.3 |    187.0 |            0.0 |          0.0 |     1200.1 |
+| ttt       | pdt       |          40 |          282.0 |            332.0 |        245.0 |          282.0 |       245.0 |             3.2 |     244 | False       |         1.0 |    3644.4 |    249.0 |            0.0 |          0.0 |     1200.1 |
+| ttt       | cl-soft   |          40 |          187.0 |            248.5 |        165.0 |          240.0 |       165.0 |            18.7 |     164 | False       |         1.0 |    3600.4 |    112.0 |            0.0 |          0.0 |     1200.5 |
 | ttt       | rl-soft   |          40 |          189.0 |            240.0 |        164.0 |          240.0 |       164.0 |            18.9 |     181 | False       |         1.0 |    3600.5 |    nan   |          nan   |        nan   |      nan   |
 | vote      | cl        |          40 |           17.0 |             20.0 |         12.0 |           18.0 |        12.0 |             2.0 |       8 | False       |         1.0 |    3600.1 |    nan   |          nan   |        nan   |      nan   |
 | vote      | rl        |          40 |            9.0 |             17.0 |          9.0 |           16.5 |         9.0 |             2.6 |       7 | False       |         1.0 |    3600.2 |    nan   |          nan   |        nan   |      nan   |
@@ -185,9 +185,9 @@ Errors (counts). grad: exact relaxation + T1 + polish, 10 seeds per init; unifor
 | zoo       | cl-soft   |          40 |            0.0 |              0.0 |          0.0 |            0.0 |         0.0 |             7.3 |       0 | True        |         0.0 |       0.1 |    nan   |          nan   |        nan   |      nan   |
 | zoo       | rl-soft   |          40 |            0.0 |              0.0 |          0.0 |            0.0 |         0.0 |             7.5 |       0 | True        |         0.0 |       0.3 |    nan   |          nan   |        nan   |      nan   |
 
-Gradient best matches or beats the best MIP incumbent on 28 of 65 circuits; strictly better on 17.
+Gradient best matches or beats the best MIP incumbent on 28 of 65 circuits; strictly better on 16.
 
-Gradient best proven optimal (equals Gurobi bound) on 5 of 38.
+Gradient best proven optimal (equals Gurobi bound) on 5 of 54.
 
 
 ## E3 — does a gradient warm start help the MIP?
@@ -234,22 +234,22 @@ HiGHS (omegaps): cold = E2 (1 h); warm = gradient model as start (1 h); lb1 = lo
 | prtu      | cl        |           41 |     34 | False      |    2072.7 |     34 | False      |    2116.8 |    34 | False     |   1678.0 |    34 |       34.0 |             23.8 |
 | prtu      | rl        |           38 |     36 | False      |    2146.2 |     34 | False      |    2052.6 |    34 | False     |   1688.4 |    37 |       36.0 |             15.0 |
 | prtu      | pdt       |           53 |     45 | False      |    2107.0 |     43 | True       |    1836.4 |    43 | False     |   1646.3 |    45 |       43.0 |             43.0 |
-| prtu      | cl-soft   |           42 |     32 | False      |    2200.4 |     31 | False      |    1963.9 |    32 | False     |   1654.7 |    36 |      nan   |            nan   |
-| prtu      | rl-soft   |           48 |     39 | False      |    2673.9 |     35 | False      |    2915.0 |    36 | False     |   2760.9 |    40 |      nan   |            nan   |
-| soyb      | cl        |           21 |     16 | False      |    3284.4 |     21 | False      |    3281.3 |    21 | False     |   2725.5 |    21 |      nan   |            nan   |
-| soyb      | rl        |           26 |     21 | False      |    3300.3 |     19 | False      |    3287.6 |    19 | False     |   2752.5 |    26 |      nan   |            nan   |
-| soyb      | pdt       |           67 |     38 | False      |    3466.5 |     40 | False      |    3439.7 |    38 | False     |   2851.0 |    45 |      nan   |            nan   |
-| soyb      | cl-soft   |           18 |      6 | False      |    2943.1 |      5 | False      |    2518.7 |     6 | False     |   2204.5 |    11 |      nan   |            nan   |
-| soyb      | rl-soft   |           30 |      9 | False      |    3393.2 |     11 | False      |    3377.1 |    10 | False     |   2905.7 |    21 |      nan   |            nan   |
-| spli      | cl        |          512 |   1535 | False      |    3600.3 |    512 | False      |    3626.5 |   512 | False     |   3170.7 |   512 |      nan   |            nan   |
-| spli      | rl        |          172 |   1655 | False      |    3603.5 |    172 | False      |    3603.2 |   172 | False     |   3002.2 |   172 |      nan   |            nan   |
-| spli      | pdt       |          508 |   1655 | False      |    3605.2 |    508 | False      |    3603.4 |   508 | False     |   3003.2 |   508 |      nan   |            nan   |
-| spli      | cl-soft   |          147 |   1650 | False      |    3600.3 |    147 | False      |    3600.1 |   147 | False     |   3001.1 |   147 |      nan   |            nan   |
-| spli      | rl-soft   |          145 |    491 | False      |    3600.4 |    145 | False      |    3600.0 |   145 | False     |   3000.0 |   145 |      nan   |            nan   |
-| ttt       | cl        |          156 |     92 | False      |    3600.1 |     92 | False      |    3600.2 |    92 | False     |   3000.1 |    92 |      nan   |            nan   |
-| ttt       | rl        |          252 |    168 | False      |    3600.1 |    252 | False      |    3600.5 |   252 | False     |   3032.8 |   252 |      nan   |            nan   |
-| ttt       | pdt       |          278 |    244 | False      |    3644.4 |    244 | False      |    3600.1 |   244 | False     |   3000.2 |   246 |      nan   |            nan   |
-| ttt       | cl-soft   |          187 |    164 | False      |    3600.2 |    187 | False      |    3600.0 |   187 | False     |   3000.3 |   187 |      nan   |            nan   |
+| prtu      | cl-soft   |           42 |     32 | False      |    2200.4 |     31 | False      |    1963.9 |    32 | False     |   1654.7 |    36 |       29.0 |             15.0 |
+| prtu      | rl-soft   |           48 |     39 | False      |    2673.9 |     35 | False      |    2915.0 |    36 | False     |   2760.9 |    40 |       26.0 |             15.0 |
+| soyb      | cl        |           21 |     16 | False      |    3284.4 |     21 | False      |    3281.3 |    21 | False     |   2725.5 |    21 |       16.0 |              2.0 |
+| soyb      | rl        |           26 |     21 | False      |    3300.3 |     19 | False      |    3287.6 |    19 | False     |   2752.5 |    26 |       16.0 |              2.0 |
+| soyb      | pdt       |           67 |     38 | False      |    3466.5 |     40 | False      |    3439.7 |    38 | False     |   2851.0 |    45 |       40.0 |              3.5 |
+| soyb      | cl-soft   |           18 |      6 | False      |    2943.1 |      5 | False      |    2518.7 |     6 | False     |   2204.5 |    11 |        5.0 |              5.0 |
+| soyb      | rl-soft   |           30 |      9 | False      |    3393.2 |     11 | False      |    3377.1 |    10 | False     |   2905.7 |    21 |        7.0 |              2.0 |
+| spli      | cl        |          512 |   1535 | False      |    3600.3 |    512 | False      |    3626.5 |   512 | False     |   3170.7 |   512 |     1541.0 |              1.0 |
+| spli      | rl        |          172 |   1655 | False      |    3603.5 |    172 | False      |    3603.2 |   172 | False     |   3002.2 |   172 |     1153.0 |              1.0 |
+| spli      | pdt       |          508 |   1655 | False      |    3605.2 |    508 | False      |    3603.4 |   508 | False     |   3003.2 |   508 |      947.0 |              1.0 |
+| spli      | cl-soft   |          147 |   1650 | False      |    3600.3 |    147 | False      |    3600.1 |   147 | False     |   3001.1 |   147 |      559.0 |              1.0 |
+| spli      | rl-soft   |          145 |    491 | False      |    3600.4 |    145 | False      |    3600.0 |   145 | False     |   3000.0 |   145 |     1473.0 |              1.0 |
+| ttt       | cl        |          156 |     92 | False      |    3600.1 |     92 | False      |    3600.2 |    92 | False     |   3000.1 |    92 |       92.0 |              0.0 |
+| ttt       | rl        |          252 |    168 | False      |    3600.1 |    252 | False      |    3600.5 |   252 | False     |   3032.8 |   252 |      187.0 |              0.0 |
+| ttt       | pdt       |          278 |    244 | False      |    3644.4 |    244 | False      |    3600.1 |   244 | False     |   3000.2 |   246 |      249.0 |              0.0 |
+| ttt       | cl-soft   |          187 |    164 | False      |    3600.2 |    187 | False      |    3600.0 |   187 | False     |   3000.3 |   187 |      112.0 |              0.0 |
 | ttt       | rl-soft   |          164 |    181 | False      |    3600.4 |    164 | False      |    3600.1 |   164 | False     |   3000.1 |   164 |      nan   |            nan   |
 | vote      | cl        |           12 |      8 | False      |    3600.0 |      8 | False      |    3600.0 |     8 | False     |   3000.1 |     8 |      nan   |            nan   |
 | vote      | rl        |           12 |      7 | False      |    3600.1 |      8 | False      |    3600.1 |     8 | False     |   3000.1 |    11 |      nan   |            nan   |
