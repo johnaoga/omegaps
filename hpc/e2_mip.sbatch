@@ -6,7 +6,7 @@
 #SBATCH --array=0-64
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=01:15:00
+#SBATCH --time=02:30:00   # HiGHS can overrun its 1 h limit on mush/krkp
 #SBATCH --output=logs/%x_%A_%a.out
 # #SBATCH --account=<your-account>
 # #SBATCH --partition=<cpu-partition>
