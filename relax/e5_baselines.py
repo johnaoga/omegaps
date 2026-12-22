@@ -61,7 +61,7 @@ def fit_ripper(Xtr, ytr, seed):
 
 def fit_corels(Xtr, ytr, seed):
     from corels import CorelsClassifier
-    clf = CorelsClassifier(max_card=2, c=0.001, n_iter=1_000_000, verbosity=[], max_length=10)
+    clf = CorelsClassifier(max_card=2, c=0.001, n_iter=1_000_000, verbosity=[])
     clf.fit(Xtr, ytr)
     rl = clf.rl()
     rules = rl.rules[:-1]  # last one is the default

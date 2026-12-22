@@ -56,6 +56,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--model-out")
     a = ap.parse_args()
+    if os.environ.get("GRB_ALLOWED") != "1":
+        # The Gurobi WLS academic license allows ~2 concurrent sessions: every Gurobi solve goes
+        # through the queue workers of hpc/grb_worker.sbatch, which set GRB_ALLOWED=1.
+        print(json.dumps({"skipped": "Gurobi solves must run through hpc/grb_worker.sbatch"}))
+        return
 
     X, y = D.load_dat(a.data)
     Xte = yte = None

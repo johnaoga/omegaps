@@ -7,7 +7,7 @@ labels flipped with probability 0.05. Three axes (the others fixed):
   m in {25, 50, 100, 200, 400, 800}           (N = 1e4, k = 5)
   k in {2, 5, 10, 20, 40}                     (N = 1e4, m = 100)
 One call = one (axis point, task, seed). Gradient: exact relaxation, 1000 epochs, T1, polish.
-Solvers run on the same .dat file; MIPs get --mip-time seconds and are skipped above --mip-max-n.
+Solvers run on the same .dat file (Gurobi only with --gurobi); MIPs get --mip-time seconds and are skipped above --mip-max-n.
 """
 from __future__ import annotations
 
@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--mip-max-n", type=int, default=100000)
     ap.add_argument("--greedy-time", type=float, default=3600)
     ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--gurobi", action="store_true", help="also run Gurobi (license: ~2 sessions)")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     combos = [(p, task, seed) for p in POINTS for task in ("cl", "rl") for seed in range(3)]
@@ -115,6 +116,8 @@ def main():
             r = json.load(open(js))
             emit(method="omegaps-highs", error=r["error"], secs=time.time() - t0, mip_gap=r["mip_gap"],
                  proved_optimal=r["proved_optimal"])
+        if not a.gurobi:
+            return
         js = os.path.join(a.workdir, f"{tag}_grb.json")
         t0 = time.time()
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_grb.py"),

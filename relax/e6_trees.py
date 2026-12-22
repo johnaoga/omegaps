@@ -4,7 +4,7 @@
 Methods (one call = one dataset x method, all folds; one JSON line per fold):
   pdt2-grad / pdt3-grad   itemset tree of depth 2 / 3: exact relaxation + T1 + polish,
                           best of 5 seeds by TRAINING error (prototype init, 1000 epochs)
-  pdt2-grb                itemset tree of depth 2, Gurobi, 600 s per fold, warm-started from pdt2-grad
+  (exact itemset trees on the same split: omegaps HiGHS --cv-folds, hpc/e56_exact.sbatch)
   dl85-d2/d3/d4           DL8.5 (pydl8.5), optimal single-feature tree of depth 2/3/4, 600 s
   dl85-d2-pairs           DL8.5 depth 2 over items + pair conjunctions (support >= 10% of the
                           training fold, at most 2000 by support): an itemset tree whose node tests
@@ -126,7 +126,7 @@ def dl85(depth, pairs=False, time_limit=600):
     return f
 
 
-METHODS = {"pdt2-grad": pdt_grad(2), "pdt3-grad": pdt_grad(3), "pdt2-grb": pdt_grb(2),
+METHODS = {"pdt2-grad": pdt_grad(2), "pdt3-grad": pdt_grad(3), "pdt2-grb": pdt_grb(2),  # pdt2-grb: unused (license)
            "dl85-d2": dl85(2), "dl85-d3": dl85(3), "dl85-d4": dl85(4), "dl85-d2-pairs": dl85(2, True),
            "cart2": cart(2), "cart3": cart(3), "cart4": cart(4)}
 
