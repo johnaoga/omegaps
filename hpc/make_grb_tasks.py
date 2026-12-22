@@ -30,8 +30,8 @@ for ds in DS:                                     # E2: cold Gurobi, 20 min
 for ds in DS:                                     # E8: BMF warm-started from the best gradient/ASSO model, 15 min
     for k in (2, 5, 10):
         lines.append((f"e8_{ds}_k{k}", f"bash hpc/e8_grb_task.sh {ds} {k} 900"))
-for i in range(65):                               # E3: gradient model as MIP start, 20 min
-    lines.append((f"e3_{i}", f"bash hpc/e3_grb_task.sh {i} 1200"))
+for i in range(65):                               # E3: gradient model as MIP start, 10 min (compared with cold E2 at 10 min)
+    lines.append((f"e3_{i}", f"bash hpc/e3_grb_task.sh {i} 600"))
 os.makedirs("results/grb_queue", exist_ok=True)
 with open("results/grb_queue/tasks.txt", "w") as f:
     for tid, cmd in lines:

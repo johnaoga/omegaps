@@ -228,15 +228,19 @@ def e3(R):
         if gw and gw.get("obj") is not None:
             r.update(grb_warm=gw["obj"], grb_warm_bound=gw.get("bound"))
         if gc and gw and gc.get("obj") is not None and gw.get("obj") is not None:
-            best = min(gc["obj"], gw["obj"])
-            r["grb_cold_pi"] = _primal_integral(gc.get("trajectory"), best, gc.get("time_limit", 1200))
-            r["grb_warm_pi"] = _primal_integral(gw.get("trajectory"), best, gw.get("time_limit", 1200))
+            # common horizon: the warm run's limit; the cold incumbent is read off its trajectory
+            T = min(gc.get("time_limit", 1200), gw.get("time_limit", 1200))
+            cold_T = [inc for t, inc, _ in (gc.get("trajectory") or []) if t <= T and inc is not None and inc < 1e99]
+            r["grb_cold_at_T"] = min(cold_T) if cold_T else None
+            best = min([gw["obj"]] + ([r["grb_cold_at_T"]] if r["grb_cold_at_T"] is not None else []))
+            r["grb_cold_pi"] = _primal_integral(gc.get("trajectory"), best, T)
+            r["grb_warm_pi"] = _primal_integral(gw.get("trajectory"), best, T)
         rows.append(r)
     df = pd.DataFrame(rows)
     save(df, "e3_warm_start.csv", R)
     md("HiGHS (omegaps): cold = E2 (1 h); warm = gradient model as start (1 h); lb1 = local branching radius 20 "
        "(10 min); lb2 = warm from lb1 (50 min). pd = HiGHS primal-dual integral (lower is better). "
-       "Gurobi: cold (E2, 20 min) vs warm (20 min); pi = primal integral w.r.t. the better of the two.")
+       "Gurobi: cold (E2, 20 min) vs warm (10 min); pi = primal integral over the first 10 min w.r.t. the better of the two.")
     md(table(df, floatfmt=".1f"))
     if "warm" in df and "cold" in df:
         d = df.dropna(subset=["warm", "cold"])
@@ -251,7 +255,10 @@ def e3(R):
         md(f"Local branching then warm (lb2) vs warm: better {(d.lb2 < d.warm).sum()}, equal {(d.lb2 == d.warm).sum()}, worse {(d.lb2 > d.warm).sum()}.")
     if "grb_warm" in df and "grb_cold" in df:
         d = df.dropna(subset=["grb_warm", "grb_cold"])
-        md(f"Gurobi warm vs cold final: better {(d.grb_warm < d.grb_cold).sum()}, equal {(d.grb_warm == d.grb_cold).sum()}, worse {(d.grb_warm > d.grb_cold).sum()} (of {len(d)}).")
+        md(f"Gurobi warm (10 min) vs cold after 20 min: better {(d.grb_warm < d.grb_cold).sum()}, equal {(d.grb_warm == d.grb_cold).sum()}, worse {(d.grb_warm > d.grb_cold).sum()} (of {len(d)}).")
+        if "grb_cold_at_T" in d:
+            e = d.dropna(subset=["grb_cold_at_T"])
+            md(f"At the same 10 min horizon: warm better {(e.grb_warm < e.grb_cold_at_T).sum()}, equal {(e.grb_warm == e.grb_cold_at_T).sum()}, worse {(e.grb_warm > e.grb_cold_at_T).sum()} (of {len(e)}; cold runs without an incumbent by 10 min: {len(d) - len(e)}).")
         dd = d.dropna(subset=["grb_warm_pi", "grb_cold_pi"])
         if len(dd):
             md(f"Gurobi primal integral lower with warm start on {(dd.grb_warm_pi < dd.grb_cold_pi).sum()} of {len(dd)}.")
