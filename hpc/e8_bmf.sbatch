@@ -1,6 +1,6 @@
 #!/bin/bash
 # E8 BMF on the 13 CP4IM item matrices, k in {2, 5, 10}: gradient (5 seeds) + ASSO,
-# omegaps greedy (1 h), omegaps HiGHS (1 h), Gurobi cold and warm-started (1 h each, n*d*k <= 3e6).
+# omegaps greedy (1 h), omegaps HiGHS (1 h, n*d*k <= 3e6). Gurobi warm start: grb_worker queue.
 #SBATCH --job-name=e8_bmf
 #SBATCH --array=0-38
 #SBATCH --cpus-per-task=4
@@ -21,7 +21,4 @@ cells=$(python -c "import numpy as np;X=np.loadtxt('data/cp4im/$ds.dat')[:,:-1];
 if [ "$cells" -le 3000000 ]; then
   timeout 4000 $OMEGAPS run bmf --data data/cp4im/$ds.dat --labels --k $k --solver mip --time-limit 3600 --threads 4 \
     --output $out/${tag}_highs.json > /dev/null || echo "highs failed"
-  python relax/run_grb.py --data data/cp4im/$ds.dat --task bmf --k $k --time-limit 3600 --threads 4 --out $out/${tag}_grb.json || true
-  python relax/run_grb.py --data data/cp4im/$ds.dat --task bmf --k $k --time-limit 3600 --threads 4 \
-    --warm-start $out/${tag}_best.json --out $out/${tag}_grbwarm.json || true
 fi
