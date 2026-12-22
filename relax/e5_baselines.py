@@ -12,6 +12,8 @@ model size (#rules, #literals) and fit time. Methods:
   rlnet     RL-Net, Dierckx et al. 2023 (github luciledierckx/RLNet), 5 and 10 rules  rule list
   cart3/5   CART, depth 3 / 5 (scikit-learn)                        tree
   dl85_*    see e6_trees.py
+  checklist predictive checklist (Zhang et al. 2021), authors' MIP with CBC, <= 10 items   one m-of-n gate
+  loh5/64   Logic of Hypotheses (Bizzaro et al. 2026), authors' AndOrModel as a DNF of 5 / 64 terms
 
 Our methods on the same split: sweep.py --grid e10 / e5s (gradient), omegaps --cv-folds (greedy,
 HiGHS) and run_grb.py --cv-folds (Gurobi).
@@ -165,9 +167,102 @@ def fit_rlnet(n_rules):
     return f
 
 
+def _stub(name):
+    """Empty stand-in for an import a baseline does at module level but never uses here."""
+    if name not in sys.modules:
+        sys.modules[name] = types.ModuleType(name)
+
+
+def fit_checklist(max_items=10, time_limit=600):
+    """Predictive checklist (Zhang et al. 2021, github MLforHealth/predictive_checklists): the
+    authors' MIP with 0-1 loss, solved by CBC through python-mip (CPLEX is not available), at most
+    `max_items` items, any threshold M. A checklist is one m-of-n gate over positive items."""
+    def f(Xtr, ytr, seed):
+        import pandas as pd
+        _stub("optbinning")
+        # IPChecklists.utils subclasses CPLEX callbacks at import; CPLEX is not used (CBC is)
+        _stub("cplex")
+        cb = types.ModuleType("cplex.callbacks")
+        for n in ("IncumbentCallback", "HeuristicCallback", "MIPInfoCallback"):
+            setattr(cb, n, type(n, (), {}))
+        sys.modules.setdefault("cplex.callbacks", cb)
+        sys.modules["cplex"].callbacks = sys.modules["cplex.callbacks"]
+        _stub("imblearn")  # only used for oversampling helpers
+        ov = types.ModuleType("imblearn.over_sampling")
+        ov.RandomOverSampler = None
+        sys.modules.setdefault("imblearn.over_sampling", ov)
+        sys.path.insert(0, os.path.join(BASE, "predictive_checklists"))
+        from IPChecklists.dataset import BinaryDataset
+        from IPChecklists.model_pythonmip import ChecklistMIP
+        from IPChecklists.constraints_pythonmip import MaxNumFeatureConstraint
+        cols = [f"f{j}" for j in range(Xtr.shape[1])]
+        df = pd.DataFrame(Xtr.astype(int), columns=cols)
+        df["y"] = ytr.astype(int)
+        ds = BinaryDataset(df, target_name="y", pos_label=1, already_binarized=True)
+        mip = ChecklistMIP(ds, cost_func="01", solver="CBC")
+        mip.build_problem(N_constraint=MaxNumFeatureConstraint("<=", max_items))
+        mip.solve(max_seconds=time_limit, display_progress=False)
+        chk = mip.to_checklist()
+        used = [cols.index(c) for c in chk.get_selected_cols()]
+        M = int(chk.M)
+        try:
+            gap = float(mip.get_optimality_gap())
+        except Exception:
+            gap = None
+        size = dict(n_rules=1, n_literals=len(used), threshold=M, mip_gap=gap)
+        pred = lambda X: (X[:, used].sum(1) >= M).astype(int) if used else np.full(len(X), int(M <= 0))  # noqa: E731
+        return pred, size
+    return f
+
+
+def fit_loh(hidden, epochs=200, lr=0.1, noise_w=0.8, temp0=0.8, temp_decay=0.996, min_temp=0.25, batch=256):
+    """Logic of Hypotheses (Bizzaro et al., KR 2026; github dbizzaro/LoH): their AndOrModel as a DNF
+    (AND layer of `hidden` units over items and their negations, then OR), Gumbel-noise training
+    with temperature annealing as in their uciml script, fixed hyperparameters (mid-range of their
+    search space; no tuning). Prediction: the evaluated model rounded at 0.5, as in their predict()."""
+    def f(Xtr, ytr, seed):
+        import torch
+        for name in ("wandb", "ucimlrepo"):
+            _stub(name)
+        sys.modules["ucimlrepo"].fetch_ucirepo = None
+        sys.path.insert(0, os.path.join(BASE, "LoH"))
+        from models import AndOrModel
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+        torch.set_num_threads(1)
+        X = torch.tensor(Xtr, dtype=torch.float)
+        Y = torch.tensor(ytr, dtype=torch.float).reshape(-1, 1)
+        model = AndOrModel([Xtr.shape[1], hidden, 1], None, torch.device("cpu"), "and", True)
+        opt = torch.optim.Adam(model.parameters(), lr=lr)
+        crit = torch.nn.BCELoss()
+        temp = temp0
+        g = torch.Generator().manual_seed(seed)
+        model.train()
+        for ep in range(epochs):
+            perm = torch.randperm(len(X), generator=g)
+            for b0 in range(0, len(X), batch):
+                idx = perm[b0:b0 + batch]
+                opt.zero_grad()
+                out = model(X[idx], noise_w, temp)
+                loss = crit(out.clamp(1e-6, 1 - 1e-6), Y[idx])
+                loss.backward()
+                opt.step()
+            if temp > min_temp:
+                temp *= temp_decay
+        model.eval()
+
+        def pred(Xe):
+            with torch.no_grad():
+                o = model(torch.tensor(Xe, dtype=torch.float))
+            return torch.round(o).reshape(-1).numpy().astype(int)
+        return pred, dict(n_rules=hidden, n_literals=None)
+    return f
+
+
 METHODS = {"ripper": fit_ripper, "corels": fit_corels, "brs": fit_brs, "greedyrl": fit_greedyrl,
            "cart3": fit_cart(3), "cart5": fit_cart(5), "drnet": fit_drnet,
-           "rlnet5": fit_rlnet(5), "rlnet10": fit_rlnet(10)}
+           "rlnet5": fit_rlnet(5), "rlnet10": fit_rlnet(10),
+           "checklist": fit_checklist(), "loh5": fit_loh(5), "loh64": fit_loh(64)}
 
 
 def main():
