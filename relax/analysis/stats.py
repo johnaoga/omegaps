@@ -28,7 +28,8 @@ import pandas as pd
 from scipy import stats
 
 MAIN = ["ripper", "brs", "cart5", "cart3", "corels", "drnet", "rlnet10", "rlnet5", "greedyrl",
-        "omegaps-greedy-rl", "omegaps-greedy-cl"]
+        "omegaps-greedy-rl", "omegaps-greedy-cl", "checklist", "loh5", "loh64", "dibrl", "dibrl8",
+        "rulenaps-car"]
 GRAD = ["grad-exact-cl-soft", "grad-exact-rl", "grad-hybrid-rl", "grad-hybrid-cl", "grad-exact-cl",
         "grad-wthresh-rl", "grad-wthresh-cl", "grad-exact-rl-soft"]
 
@@ -81,6 +82,10 @@ def e5_tests(S):
         return
     acc = pd.read_csv(p).set_index("dataset")
     methods = [m for m in MAIN + GRAD if m in acc.columns]
+    partial = [m for m in methods if acc[m].isna().any()]
+    if partial:  # a method missing on some dataset would remove that dataset for every method
+        md("Left out of the rank test (not run on every dataset): " + ", ".join(partial) + ".")
+        methods = [m for m in methods if m not in partial]
     A = acc[methods].dropna()
     md(f"### E5: Friedman / Nemenyi over {len(A)} datasets, {len(methods)} methods")
     chi, pf = stats.friedmanchisquare(*[A[m].values for m in methods])

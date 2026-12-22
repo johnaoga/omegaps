@@ -14,6 +14,10 @@ model size (#rules, #literals) and fit time. Methods:
   dl85_*    see e6_trees.py
   checklist predictive checklist (Zhang et al. 2021), authors' MIP with CBC, <= 10 items   one m-of-n gate
   loh5/64   Logic of Hypotheses (Bizzaro et al. 2026), authors' AndOrModel as a DNF of 5 / 64 terms
+  dibrl     DiBRL (Xue et al. 2026): our reimplementation from the paper (no public code), 32 AND + 32 OR units
+  dibrl8    the same with 8 + 8 units (closer to the size of the other rule models)
+  rulenaps-car  RuleNaps (Paulus et al. 2026, authors' code) rules with a label consequent, used as
+            class-association rules (adaptation: RuleNaps itself is unsupervised)
 
 Our methods on the same split: sweep.py --grid e10 / e5s (gradient), omegaps --cv-folds (greedy,
 HiGHS) and run_grb.py --cv-folds (Gurobi).
@@ -259,10 +263,185 @@ def fit_loh(hidden, epochs=200, lr=0.1, noise_w=0.8, temp0=0.8, temp_decay=0.996
     return f
 
 
+def rulenaps_rules(Xtr, ytr, seed, epochs=20, workdir=None, hor=0.3, ver=0.5, psi=1.0, hidden=-1, lr=0.001):
+    """RuleNaps (Paulus, Fischer, Vreeken, KDD 2026; github s8lu/rulenaps, tag KDD) on the training
+    fold with the label as two extra items (m: y = 1, m + 1: y = 0), the authors' default
+    hyperparameters (lr 1e-3, horizontal/vertical decay 0.3/0.5, psi 1, 20 epochs, hidden size
+    min(1000, #items / 2)) and their rule extraction (dynamic thresholds). Returns [(head, tail)]
+    as lists of item indices."""
+    import tempfile
+    import torch
+    src = os.path.join(BASE, "rulenaps", "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    import utils.seed  # noqa: F401  (rulenaps' own package "utils")
+    from model.parameters import NetworkParameters
+    from model.network import learn_destructive_net
+    from utils.result_generation import binarize_tensor_with_dynamic_thresholds
+    utils.seed.fix_random_seed(seed)
+    torch.set_num_threads(1)
+    m = Xtr.shape[1]
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(Xtr))
+    wd = workdir or tempfile.mkdtemp(prefix="rulenaps_")
+    path = os.path.join(wd, "train.dat")
+    with open(path, "w") as f:
+        for i in order:
+            items = np.flatnonzero(Xtr[i]).tolist() + [m if ytr[i] == 1 else m + 1]
+            f.write(" ".join(map(str, items)) + "\n")
+    cpu = torch.device("cpu")
+    P = NetworkParameters(data_file=path, learning_rate=lr, gamma=1.0, horizontal_weight_decay_head=hor,
+                          vertical_weight_decay_head=ver, vertical_weight_decay_tail=0.0, epochs=epochs,
+                          hidden_dim_head=hidden, hidden_dim_tail=1, train_set_size=0.9, validation_set_size=0.1,
+                          train_batch_size=32, validation_batch_size=64, log_interval=None,
+                          base_name=os.path.join(wd, "train"), device_cpu=cpu, device_gpu=cpu,
+                          ground_truth_file=None, psi=psi, disable_bias=True, duplicate_regularization_rate=0.0,
+                          verbose=False, learning_rate_pretraining=0.0, epochs_pretraining=0)
+    _, weights_head, _, _, _ = learn_destructive_net(P)
+    with torch.no_grad():
+        hb, tb = binarize_tensor_with_dynamic_thresholds(weights_head, masking_threshold=0.2, dynamic_threshold_delta=0.01)
+    rules = []
+    for hn, tn in zip(hb, tb):
+        h = torch.nonzero(hn).view(-1).tolist()
+        t = torch.nonzero(tn).view(-1).tolist()
+        if h or t:
+            rules.append((h, t))
+    return rules
+
+
+RULENAPS_GRID = [dict(hor=0.3, ver=0.5, lr=1e-3, epochs=20),   # authors' main.py defaults
+                 dict(hor=0.0, ver=0.0, lr=1e-2, epochs=50),
+                 dict(hor=0.01, ver=0.01, lr=1e-2, epochs=50)]
+
+
+def _car_classifier(rules, Xtr, ytr, m):
+    """Class-association rules: RuleNaps rules whose tail holds a label item (m: y = 1, m + 1: y = 0)
+    and whose head holds none, each weighted by its training confidence; a row gets the class of
+    its most confident firing rule, the majority class if none fires."""
+    cls = []
+    for h, t in rules:
+        if any(i >= m for i in h):
+            continue
+        for lab_item, lab in ((m, 1), (m + 1, 0)):
+            if lab_item in t:
+                fire = Xtr[:, h].all(1) if h else np.ones(len(Xtr), bool)
+                if fire.sum():
+                    cls.append((h, lab, float((ytr[fire] == lab).mean())))
+    maj = int(ytr.mean() >= 0.5)
+
+    def pred(X):
+        best = np.full(len(X), -1.0)
+        out = np.full(len(X), maj)
+        for h, lab, conf in cls:
+            fire = X[:, h].all(1) if h else np.ones(len(X), bool)
+            upd = fire & (conf > best)
+            out[upd] = lab
+            best[upd] = conf
+        return out
+    return pred, cls
+
+
+def fit_rulenaps_car(Xtr, ytr, seed):
+    """RuleNaps (authors' code) adapted to classification: the label is two extra items and the
+    mined rules with a label consequent act as class-association rules. The configuration is
+    chosen from RULENAPS_GRID by accuracy on an inner 20 % split of the training fold (ties: the
+    first, i.e. the authors' defaults), then refit on the whole fold."""
+    m = Xtr.shape[1]
+    rng = np.random.default_rng(seed)
+    idx = rng.permutation(len(Xtr))
+    cut = int(0.8 * len(idx))
+    a, b = idx[:cut], idx[cut:]
+    best = None
+    for gi, cfg in enumerate(RULENAPS_GRID):
+        rules = rulenaps_rules(Xtr[a], ytr[a], seed, **cfg)
+        pred, _ = _car_classifier(rules, Xtr[a], ytr[a], m)
+        acc = float((pred(Xtr[b]) == ytr[b]).mean())
+        if best is None or acc > best[0]:
+            best = (acc, gi)
+    cfg = RULENAPS_GRID[best[1]]
+    rules = rulenaps_rules(Xtr, ytr, seed, **cfg)
+    pred, cls = _car_classifier(rules, Xtr, ytr, m)
+    return pred, dict(n_rules=len(cls), n_literals=int(sum(len(h) for h, _, _ in cls)),
+                      n_rules_mined=len(rules), n_rules_with_label=int(sum(any(i >= m for i in h + t) for h, t in rules)),
+                      rulenaps_cfg=best[1], inner_acc=best[0])
+
+
+def fit_dibrl(n_and=32, n_or=32, epochs=200, lr=0.01, weight_decay=1e-4, batch=256, max_m=0.5, drw_frac=0.8):
+    """DiBRL (Xue et al., PAKDD 2026). No public code: our reimplementation from the paper, section 3.
+    Input bits and their negations; one logic layer of n_and conjunction and n_or disjunction units
+    with masks phi_AND = 1 - (1 - z) W, phi_OR = z W, min / max aggregation and the margin-modulated
+    output of Eq. (8) (tau = 0.5); STE hardening h = [u > 0.5]; linear classifier; LDAM loss
+    (margins C / N_k^(1/4), largest margin 0.5) with deferred re-weighting (effective-number class
+    weights, beta = 0.9999) for the last 20 % of epochs; AdamW with L2 weight decay. Predictions use
+    the hardened rules, so the model is the rule set it reads out."""
+    def f(Xtr, ytr, seed):
+        import torch
+        torch.manual_seed(seed)
+        torch.set_num_threads(1)
+        X = torch.tensor(np.concatenate([Xtr, 1 - Xtr], 1), dtype=torch.float32)
+        Y = torch.tensor(ytr, dtype=torch.long)
+        d0 = X.shape[1]
+        Wa = torch.nn.Parameter(torch.randn(d0, n_and) * 0.5 - 1.0)
+        Wo = torch.nn.Parameter(torch.randn(d0, n_or) * 0.5 - 1.0)
+        lin = torch.nn.Linear(n_and + n_or, 2)
+        opt = torch.optim.AdamW([Wa, Wo] + list(lin.parameters()), lr=lr, weight_decay=weight_decay)
+        Nk = np.bincount(ytr, minlength=2).astype(float) + 1e-9
+        mk = 1.0 / np.sqrt(np.sqrt(Nk))
+        mk = torch.tensor(mk * (max_m / mk.max()), dtype=torch.float32)
+        eff = (1 - 0.9999 ** Nk) / (1 - 0.9999)
+        drw_w = (1 / eff) / (1 / eff).sum() * 2
+        drw_w = torch.tensor(drw_w, dtype=torch.float32)
+        tau = 0.5
+
+        def unit(eff_in, agg):
+            r = eff_in.min(1).values if agg == "min" else eff_in.max(1).values
+            mu = eff_in.mean(1)
+            marg = r - tau
+            u = torch.where(r > tau, tau + mu * marg, r + mu * marg)
+            return u.clamp(0.0, 1.0)
+
+        def forward(Z, hard_only=False):
+            A = torch.sigmoid(Wa)
+            O = torch.sigmoid(Wo)
+            ua = unit(1 - (1 - Z[:, :, None]) * A[None], "min")
+            uo = unit(Z[:, :, None] * O[None], "max")
+            u = torch.cat([ua, uo], 1)
+            h = (u > 0.5).float()
+            h = u + (h - u).detach()  # straight-through
+            return lin(h)
+
+        g = torch.Generator().manual_seed(seed)
+        for ep in range(epochs):
+            perm = torch.randperm(len(X), generator=g)
+            w = drw_w if ep >= drw_frac * epochs else None
+            for b0 in range(0, len(X), batch):
+                idx = perm[b0:b0 + batch]
+                logits = forward(X[idx])
+                adj = logits - torch.nn.functional.one_hot(Y[idx], 2).float() * mk[None]
+                loss = torch.nn.functional.cross_entropy(adj, Y[idx], weight=w)
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+        with torch.no_grad():
+            A = torch.sigmoid(Wa) > 0.5
+            O = torch.sigmoid(Wo) > 0.5
+            wdiff = (lin.weight[1] - lin.weight[0]).abs()
+            used = wdiff > 1e-3
+            lits = int(A.sum(0)[used[:n_and]].sum() + O.sum(0)[used[n_and:]].sum())
+
+        def pred(Xe):
+            with torch.no_grad():
+                Z = torch.tensor(np.concatenate([Xe, 1 - Xe], 1), dtype=torch.float32)
+                return forward(Z).argmax(1).numpy().astype(int)
+        return pred, dict(n_rules=int(used.sum()), n_literals=lits)
+    return f
+
+
 METHODS = {"ripper": fit_ripper, "corels": fit_corels, "brs": fit_brs, "greedyrl": fit_greedyrl,
            "cart3": fit_cart(3), "cart5": fit_cart(5), "drnet": fit_drnet,
            "rlnet5": fit_rlnet(5), "rlnet10": fit_rlnet(10),
-           "checklist": fit_checklist(), "loh5": fit_loh(5), "loh64": fit_loh(64)}
+           "checklist": fit_checklist(), "loh5": fit_loh(5), "loh64": fit_loh(64),
+           "dibrl": fit_dibrl(), "dibrl8": fit_dibrl(n_and=8, n_or=8), "rulenaps-car": fit_rulenaps_car}
 
 
 def main():
