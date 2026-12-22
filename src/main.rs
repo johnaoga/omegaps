@@ -60,6 +60,34 @@ struct SolveArgs {
     /// MIP solver threads
     #[arg(long)]
     threads: Option<u32>,
+    /// MIP warm start: a JSON file with an "on_params" list of Param NodeIds
+    /// (any report written by `run --output`, or by omegaps-relax)
+    #[arg(long)]
+    warm_start: Option<PathBuf>,
+    /// MIP local branching radius around the warm start (Hamming distance on parameters)
+    #[arg(long, requires = "warm_start")]
+    local_branching: Option<usize>,
+    /// Write the HiGHS log (bound trajectory) to this file
+    #[arg(long)]
+    mip_log: Option<PathBuf>,
+}
+
+/// The "on_params" list of a JSON model file.
+fn read_on_params(path: &Path) -> Result<Vec<usize>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read {}", path.display()))?;
+    let v: serde_json::Value = serde_json::from_str(&text)?;
+    let arr = v
+        .get("on_params")
+        .and_then(|a| a.as_array())
+        .with_context(|| format!("{}: no \"on_params\" array", path.display()))?;
+    arr.iter()
+        .map(|x| {
+            x.as_u64()
+                .map(|u| u as usize)
+                .context("on_params must hold non-negative integers")
+        })
+        .collect()
 }
 
 #[derive(Subcommand)]
@@ -99,6 +127,26 @@ enum Commands {
         /// Write one JSON report per run into this directory
         #[arg(long)]
         output_dir: Option<PathBuf>,
+    },
+    /// Evaluate a given parameter assignment (JSON with "on_params") on a dataset.
+    Eval {
+        #[arg(value_name = "PROBLEM")]
+        problem: Problem,
+        #[arg(long)]
+        data: PathBuf,
+        #[arg(long)]
+        k: usize,
+        #[arg(long)]
+        soft: bool,
+        /// The file has no class-label column
+        #[arg(long)]
+        no_labels: bool,
+        /// The last column is a class label (for cc/bmf files that carry one)
+        #[arg(long)]
+        labels: bool,
+        /// JSON file with an "on_params" list of Param NodeIds
+        #[arg(long)]
+        params: PathBuf,
     },
     /// Print dataset info.
     Info {
@@ -140,6 +188,8 @@ struct RunReport {
     timed_out: bool,
     /// Items of every learned pattern (0-based), in circuit order.
     params: Vec<Vec<usize>>,
+    /// The Param NodeIds that are on (reusable with `eval --params` and `--warm-start`).
+    on_params: Vec<usize>,
     model: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cv: Option<CvReport>,
@@ -182,6 +232,43 @@ fn main() -> Result<()> {
             output_dir,
         } => bench(&data_dir, &args, &problems, output_dir.as_deref()),
         Commands::Info { data, no_labels } => info(&data, !no_labels),
+        Commands::Eval {
+            problem,
+            data,
+            k,
+            soft,
+            no_labels,
+            labels,
+            params,
+        } => {
+            let has_labels = if labels {
+                true
+            } else if no_labels {
+                false
+            } else {
+                problem.is_supervised()
+            };
+            let db = load_dat(&data, has_labels)?;
+            let circuit = problem.build_circuit(&db, k, soft)?;
+            let on = read_on_params(&params)?;
+            let n_params = circuit.param_node_ids().len();
+            let valid: std::collections::HashSet<usize> =
+                circuit.param_node_ids().into_iter().collect();
+            if let Some(bad) = on.iter().find(|p| !valid.contains(p)) {
+                bail!("NodeId {} is not a parameter of this circuit", bad);
+            }
+            let ps = omegaps::ParameterSet::from_ids(on.iter().copied());
+            let error = compute_error(&circuit, &ps, &db);
+            let examples = num_examples(circuit.kind, &db);
+            println!(
+                "{{\"error\": {}, \"examples\": {}, \"n_params\": {}, \"n_on\": {}}}",
+                error,
+                examples,
+                n_params,
+                on.len()
+            );
+            Ok(())
+        }
     }
 }
 
@@ -228,9 +315,16 @@ fn solve(
             Ok(solve_greedy(circuit, db, &config))
         }
         SolverKind::Mip => {
+            let warm_start = match &args.warm_start {
+                Some(p) => Some(read_on_params(p)?),
+                None => None,
+            };
             let config = MipConfig {
                 time_limit_secs: args.time_limit,
                 threads: args.threads,
+                warm_start,
+                local_branching: args.local_branching,
+                log_file: args.mip_log.as_ref().map(|p| p.display().to_string()),
                 ..Default::default()
             };
             solve_mip(circuit, db, &config)
@@ -278,6 +372,7 @@ fn run_once(problem: Problem, path: &Path, db: &Database, args: &SolveArgs) -> R
         proved_optimal: result.mip_gap.is_some() && result.proved_optimal,
         timed_out: result.timed_out,
         params,
+        on_params: result.params.sorted(),
         model: describe(problem, &circuit, &result.params),
         cv: None,
     })
