@@ -7,6 +7,7 @@
 Grids
 -----
 e1    rounding gap: 13 CP4IM sets x {cl, rl, pdt} x 5 relaxations x seeds, full training data
+e2g   E2 gradient side: 13 sets x {cl, rl, pdt, cl-soft, rl-soft} x 4 inits x seeds (exact)
 e10   stability: 13 sets x {cl, rl} x {exact, wthresh} x 10 seeds x 10 CV folds (test accuracy)
 Finished (dataset, task, method, seed, fold) keys already in --out are skipped, so a killed
 job can simply be resubmitted.
@@ -39,6 +40,12 @@ def grid(name, seeds):
     elif name == "e1h":  # follow-up: two-phase hybrid on the E1 grid
         for ds, task, seed in itertools.product(CP4IM, TASK_K, range(seeds)):
             yield dict(dataset=ds, task=task, method="hybrid", seed=seed, fold=-1)
+    elif name == "e2g":  # E2 gradient side: initialisation study on every circuit of E2/E3
+        inits = [("uniform", 0.15), ("prototype", 0.1), ("prototype", 0.3), ("prototype", 0.5)]
+        circuits = [("cl", False), ("rl", False), ("pdt", False), ("cl", True), ("rl", True)]
+        for ds, (task, soft), (init, sc), seed in itertools.product(CP4IM, circuits, inits, range(seeds)):
+            yield dict(dataset=ds, task=task, method="exact", seed=seed, fold=-1, soft=soft,
+                       init=init, item_scale=sc)
     elif name == "e10":
         for ds, task, method, seed, fold in itertools.product(CP4IM, ["cl", "rl"], ["exact", "wthresh"],
                                                               range(seeds), range(10)):
@@ -48,7 +55,13 @@ def grid(name, seeds):
 
 
 def key(d):
-    return (d["dataset"], d["task"], d["method"], d["seed"], d["fold"])
+    # soft/init/item_scale only enter the key when they differ from the E1/E10 defaults, so
+    # result files written before these fields existed still resume correctly
+    extra = ()
+    if d.get("soft") or d.get("init", OPT["init"]) != OPT["init"] or \
+            d.get("item_scale", OPT["item_scale"]) != OPT["item_scale"]:
+        extra = (bool(d.get("soft")), d.get("init"), d.get("item_scale"))
+    return (d["dataset"], d["task"], d["method"], d["seed"], d["fold"]) + extra
 
 
 def main():
@@ -93,8 +106,10 @@ def main():
             X, y, Xte, yte = D.train_test(X, y, folds, j["fold"])
         t0 = time.time()
         try:
+            opt = dict(OPT)
+            opt.update({k_: j[k_] for k_ in ("init", "item_scale") if k_ in j})
             res, *_ = run_one(X, y, j["task"], method=j["method"], seed=j["seed"], Xte=Xte, yte=yte,
-                              threads=a.threads, **TASK_K[j["task"]], **OPT)
+                              threads=a.threads, soft=j.get("soft", False), **TASK_K[j["task"]], **opt)
             res.update(j)
             res["wall_s"] = time.time() - t0
         except Exception as e:  # keep the sweep going; record the failure
