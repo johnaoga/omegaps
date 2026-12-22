@@ -136,7 +136,7 @@ def progress(R):
         rows.append(("E5", f"baseline {m} (folds)", nrows(j("e5", f"*_{m}.jsonl"), "test_acc"), 130))
     rows += [
         ("E5", "gradient alpha-gate CV runs", nrows(j("e5s", "*.jsonl"), "test_loss_final"), 1300),
-        ("E5/E6", "omegaps greedy + HiGHS CV", nfiles(glob.glob(j("e56_exact", "*.json"))), 130),
+        ("E5/E6", "omegaps greedy + HiGHS CV", nfiles([f for f in glob.glob(j("e56_exact", "*.json")) if not f.endswith("_alpha0.json")]), 130),
     ]
     for m in e6m:
         rows.append(("E6", f"{m} (folds)", nrows(j("e6", f"*_{m}.jsonl"), "test_acc"), 130))
@@ -412,7 +412,7 @@ def e5(R):
         if len(fails):
             md("Baseline failures/timeouts: " + ", ".join(f"{k}: {v}" for k, v in fails.groupby("method").size().items()))
     # our gradient: E10 (itemsets) and e5s (alpha-gates), best of seeds by training error per fold
-    for name, pat in (("e10", "e10"), ("e5s", "e5s")):
+    for name, pat in (("e10", "e10"), ("e5s", "e5s"), ("e10h", "e10h")):
         g = jl(os.path.join(R, pat, "*.jsonl"))
         if not len(g) or "test_loss_final" not in g:
             continue
@@ -433,7 +433,9 @@ def e5(R):
         ds, rest = tag.split("_", 1)
         cv = r["cv"]
         n = r["n_transactions"]
-        parts.append(pd.DataFrame(dict(dataset=ds, method=f"omegaps-{r['solver']}-{circuit_name(r['problem'], r['soft'])}",
+        # *_alpha0.json: soft greedy before the fix (all thresholds started at alpha = 0)
+        old = "-alpha0" if tag.endswith("_alpha0") else ""
+        parts.append(pd.DataFrame(dict(dataset=ds, method=f"omegaps-{r['solver']}{old}-{circuit_name(r['problem'], r['soft'])}",
                                        fold=list(range(cv["folds"])), train_acc=cv["mean_train_accuracy"],
                                        test_acc=[1 - e / max(1, round(n / cv["folds"])) for e in cv["fold_test_errors"]],
                                        fit_s=cv["mean_time_ms"] / 1000)))
