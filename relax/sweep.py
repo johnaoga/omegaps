@@ -8,6 +8,7 @@ Grids
 -----
 e1    rounding gap: 13 CP4IM sets x {cl, rl, pdt} x 5 relaxations x seeds, full training data
 e2g   E2 gradient side: 13 sets x {cl, rl, pdt, cl-soft, rl-soft} x 4 inits x seeds (exact)
+e5s   E5 our side with alpha-gates: 13 sets x {cl, rl} soft x seeds x 10 CV folds
 e10   stability: 13 sets x {cl, rl} x {exact, wthresh} x 10 seeds x 10 CV folds (test accuracy)
 Finished (dataset, task, method, seed, fold) keys already in --out are skipped, so a killed
 job can simply be resubmitted.
@@ -46,6 +47,9 @@ def grid(name, seeds):
         for ds, (task, soft), (init, sc), seed in itertools.product(CP4IM, circuits, inits, range(seeds)):
             yield dict(dataset=ds, task=task, method="exact", seed=seed, fold=-1, soft=soft,
                        init=init, item_scale=sc)
+    elif name == "e5s":  # E5 our side, alpha-gate circuits on the CV split (exact relaxation)
+        for ds, task, seed, fold in itertools.product(CP4IM, ["cl", "rl"], range(seeds), range(10)):
+            yield dict(dataset=ds, task=task, method="exact", seed=seed, fold=fold, soft=True)
     elif name == "e10":
         for ds, task, method, seed, fold in itertools.product(CP4IM, ["cl", "rl"], ["exact", "wthresh"],
                                                               range(seeds), range(10)):
