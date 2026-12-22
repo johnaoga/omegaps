@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""Summarise every experiment under results/ into results/summary/*.csv and summary.md.
+"""Summary tables for the experiments E0-E10 of the omegaps-relax study.
 
-  python relax/analysis/summarize.py --results results
+  python relax/analysis/summarize.py --results results                  # every experiment
+  python relax/analysis/summarize.py --results results --exp E2,E3      # some of them
+  python relax/analysis/summarize.py --results results --out reports/summary
+
+Writes, in --out (default <results>/summary):
+  progress.md / progress.csv   runs found against runs planned, per experiment and component
+  E0.md ... E10.md             one file per experiment: its tables and headline counts
+  summary.md                   progress + every selected experiment in one file
+  *.csv                        the tables behind each section (e1_by_task_method.csv, e5_test_acc.csv, ...)
 
 Each section degrades gracefully when its runs are missing or incomplete (it reports counts).
 """
@@ -18,11 +26,17 @@ import numpy as np
 import pandas as pd
 
 DS = "audi aust hecl hepa krkp lymp mush prtu soyb spli ttt vote zoo".split()
-OUT = []
+CIRC = [("cl", False), ("rl", False), ("pdt", False), ("cl", True), ("rl", True)]
+OUT = []          # lines of the current section
+OUTDIR = None     # set in main()
 
 
 def md(s=""):
     OUT.append(s)
+
+
+def circuit_tags():
+    return [f"{ds}_{task}{'_soft' if soft else ''}" for ds in DS for task, soft in CIRC]
 
 
 def jl(pattern):
@@ -54,8 +68,95 @@ def table(df, floatfmt=".2f", index=False):
 
 
 def save(df, name, R):
-    os.makedirs(os.path.join(R, "summary"), exist_ok=True)
-    df.to_csv(os.path.join(R, "summary", name), index=False)
+    os.makedirs(OUTDIR, exist_ok=True)
+    df.to_csv(os.path.join(OUTDIR, name), index=False)
+
+
+def nrows(pattern, need=None):
+    """Number of JSON lines in the files matching pattern (with a non-null field `need`, if given)."""
+    n = 0
+    for f in glob.glob(pattern):
+        with open(f) as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                if need is None:
+                    n += 1
+                    continue
+                try:
+                    n += json.loads(line).get(need) is not None
+                except json.JSONDecodeError:
+                    pass
+    return n
+
+
+def nrows_where(pattern, key, value):
+    """Number of JSON lines in the files matching pattern whose field `key` equals `value`."""
+    df = jl(pattern)
+    return int((df[key] == value).sum()) if key in df else 0
+
+
+def nfiles(paths):
+    return sum(os.path.exists(p) for p in paths)
+
+
+def nfiles_ok(paths, key):
+    """Files that exist and hold a non-null `key` (Gurobi JSONs: key 'obj'; skipped runs have none)."""
+    n = 0
+    for p in paths:
+        j = jfile(p) if os.path.exists(p) else None
+        n += bool(j) and j.get(key) is not None
+    return n
+
+
+# ============================================================================ progress
+def progress(R):
+    """Runs found against runs planned. Planned counts follow the sbatch arrays and hpc/make_grb_tasks.py."""
+    md("## Progress — runs found against runs planned")
+    j = lambda *a: os.path.join(R, *a)  # noqa: E731
+    tags = circuit_tags()
+    e7tags = [f"{ds}_k{k}_min{fr}" for ds in DS for k in (2, 3, 5) for fr in ("0.05", "0.1")] + \
+             [f"{ds}_k{k}_min0.1_desc" for ds in DS for k in (2, 3, 5)]
+    e8tags = [f"{ds}_k{k}" for ds in DS for k in (2, 5, 10)]
+    e5m = "ripper corels brs greedyrl cart3 cart5 drnet rlnet5 rlnet10".split()
+    e6m = "pdt2-grad pdt3-grad dl85-d2 dl85-d3 dl85-d4 dl85-d2-pairs cart2 cart3 cart4".split()
+    rows = [
+        ("E0", "evaluator cross-check (models)", nrows(j("e0", "crosscheck.jsonl")), 360),
+        ("E1", "relaxation runs", nrows(j("e1", "*.jsonl"), "relaxed_obj"), 1950),
+        ("E1", "two-phase hybrid runs", nrows(j("e1h", "*.jsonl"), "polished_loss"), 390),
+        ("E2", "gradient runs (4 inits x 10 seeds)", nrows(j("e2g", "*.jsonl"), "polished_loss"), 2600),
+        ("E2", "HiGHS cold 1 h", nfiles([j("e2", f"{t}.json") for t in tags]), 65),
+        ("E2", "Gurobi cold 20 min", nfiles_ok([j("e2_grb", f"{t}.json") for t in tags], "obj"), 65),
+        ("E3", "HiGHS warm 1 h", nfiles([j("e3", t, "warm.json") for t in tags]), 65),
+        ("E3", "HiGHS local branching (lb1, lb2)", nfiles([j("e3", t, "lb2.json") for t in tags]), 65),
+        ("E3", "Gurobi warm 10 min", nfiles_ok([j("e3_grb", t, "warm.json") for t in tags], "obj"), 65),
+        ("E4", "planted m-of-n runs", nrows(j("e4", "*.jsonl")), 2700),
+    ]
+    for m in e5m:
+        rows.append(("E5", f"baseline {m} (folds)", nrows(j("e5", f"*_{m}.jsonl"), "test_acc"), 130))
+    rows += [
+        ("E5", "gradient alpha-gate CV runs", nrows(j("e5s", "*.jsonl"), "test_loss_final"), 1300),
+        ("E5/E6", "omegaps greedy + HiGHS CV", nfiles(glob.glob(j("e56_exact", "*.json"))), 130),
+    ]
+    for m in e6m:
+        rows.append(("E6", f"{m} (folds)", nrows(j("e6", f"*_{m}.jsonl"), "test_acc"), 130))
+    rows += [
+        ("E7", "gradient settings", nfiles([j("e7", f"{t}_grad.jsonl") for t in e7tags]), 117),
+        ("E7", "Gurobi 15 min", nfiles_ok([j("e7", f"{t}_grb.json") for t in e7tags], "obj"), 117),
+        ("E8", "gradient + ASSO", nfiles([j("e8", f"{t}_grad.jsonl") for t in e8tags]), 39),
+        ("E8", "omegaps greedy", nfiles([j("e8", f"{t}_greedy.json") for t in e8tags]), 39),
+        ("E8", "Gurobi warm 15 min", nfiles_ok([j("e8", f"{t}_grbwarm.json") for t in e8tags], "obj"), 39),
+        ("E9", "settings (gradient + greedy)", nfiles(glob.glob(j("e9", "*.jsonl"))), 108),
+        ("E9", "HiGHS (N <= 100k)", nrows_where(j("e9", "*.jsonl"), "method", "omegaps-highs"), 96),
+        ("E10", "runs (13 x 2 tasks x 2 methods x 10 folds x 10 seeds)", nrows(j("e10", "*.jsonl"), "test_loss_final"), 5200),
+    ]
+    df = pd.DataFrame(rows, columns=["experiment", "component", "found", "planned"])
+    df["status"] = np.where(df.found >= df.planned, "complete", np.where(df.found == 0, "missing", "partial"))
+    save(df, "progress.csv", R)
+    md("Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks.py). "
+       "E8 HiGHS runs only on small matrices (n*d*k <= 3e6); E8 Gurobi skips larger ones. E8 omegaps greedy "
+       "is stopped after 4000 s: on mush and spli with k = 5, 10 it overruns its own 1 h limit and leaves no model.")
+    md(table(df, floatfmt=".0f"))
 
 
 def circuit_name(task, soft):
@@ -130,7 +231,7 @@ def e2(R):
     g = jl(os.path.join(R, "e2g", "*.jsonl"))
     rows = []
     for ds in DS:
-        for task, soft in [("cl", False), ("rl", False), ("pdt", False), ("cl", True), ("rl", True)]:
+        for task, soft in CIRC:
             tag = f"{ds}_{task}{'_soft' if soft else ''}"
             r = dict(dataset=ds, circuit=circuit_name(task, soft))
             if len(g):
@@ -202,7 +303,7 @@ def e3(R):
     rows = []
     for i in range(65):
         ds = DS[i // 5]
-        task, soft = [("cl", False), ("rl", False), ("pdt", False), ("cl", True), ("rl", True)][i % 5]
+        task, soft = CIRC[i % 5]
         tag = f"{ds}_{task}{'_soft' if soft else ''}"
         r = dict(dataset=ds, circuit=circuit_name(task, soft))
         d = os.path.join(R, "e3", tag)
@@ -416,11 +517,20 @@ def e7(R):
         save(best, "e7_clustering.csv", R)
         md("Best of 5 seeds (feasible first, then errors, then description length) vs Gurobi (15 min, 16 threads):")
         md(table(best.sort_values(["objective", "dataset", "k", "min_frac"]), floatfmt=".2f"))
-        z = best[best.objective == "cp2019"]
-        if "grb_errors" in z:
-            md(f"CP 2019 objective with min size: Gurobi finds 0 errors on {(z.grb_errors == 0).sum()} of {z.grb_errors.notna().sum()} "
-               f"settings (one-hot attributes give exact partitions). Gradient matches Gurobi's error on "
-               f"{(z.grad_errors <= z.grb_errors).sum()} of {(z.grad_errors.notna() & z.grb_errors.notna()).sum()}.")
+        for obj in ("cp2019", "desc"):
+            z = best[best.objective == obj]
+            if not len(z) or "grb_errors" not in z:
+                continue
+            both = z[z.grad_errors.notna() & z.grb_errors.notna()]
+            feas = both[both.feasible.astype(bool)]
+            md(f"Objective {obj}, min size: {len(z)} settings. Gradient feasible on {int(z.feasible.astype(bool).sum())} "
+               f"(feasible with 0 errors: {int((z.feasible.astype(bool) & (z.grad_errors == 0)).sum())}). "
+               f"Gurobi proves optimality on {int(z.grb_opt.fillna(0).astype(bool).sum())} and reaches 0 errors on "
+               f"{int((z.grb_errors == 0).sum())} of {int(z.grb_errors.notna().sum())} with an error count "
+               f"(one-hot attributes give exact partitions). Feasible gradient solutions against Gurobi's errors: "
+               f"better {int((feas.grad_errors < feas.grb_errors).sum())}, equal {int((feas.grad_errors == feas.grb_errors).sum())}, "
+               f"worse {int((feas.grad_errors > feas.grb_errors).sum())} (of {len(feas)}; {len(both) - len(feas)} gradient "
+               f"solutions infeasible).")
 
 
 # ============================================================================ E8
@@ -518,23 +628,39 @@ def e10(R):
     md(table(a, floatfmt=".2f"))
 
 
+SECTIONS = {"progress": progress, "E0": e0, "E1": e1, "E2": e2, "E3": e3, "E4": e4, "E5": e5, "E6": e6,
+            "E7": e7, "E8": e8, "E9": e9, "E10": e10}
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--results", default="results")
+    global OUTDIR
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--results", default="results", help="results root (default: results)")
+    ap.add_argument("--out", default=None, help="output folder (default: <results>/summary)")
+    ap.add_argument("--exp", default="all", help="comma-separated subset, e.g. E1,E5 (default: all)")
     a = ap.parse_args()
     R = a.results
-    md("# omegaps-relax experiments: results summary")
-    for f in (e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10):
+    OUTDIR = a.out or os.path.join(R, "summary")
+    os.makedirs(OUTDIR, exist_ok=True)
+    want = list(SECTIONS) if a.exp == "all" else ["progress"] + [e.strip().upper() for e in a.exp.split(",")]
+    unknown = [e for e in want if e not in SECTIONS]
+    if unknown:
+        ap.error(f"unknown experiment(s) {unknown}; choose from {list(SECTIONS)[1:]}")
+    allout = ["# omegaps-relax experiments: results summary"]
+    for name in want:
+        OUT.clear()
         try:
-            f(R)
+            SECTIONS[name](R)
         except Exception as ex:  # keep going: partial results are still useful
             import traceback
             md(f"(section failed: {ex!r})\n```\n{traceback.format_exc()[-1500:]}\n```")
-        md()
-    os.makedirs(os.path.join(R, "summary"), exist_ok=True)
-    with open(os.path.join(R, "summary", "summary.md"), "w") as f:
-        f.write("\n\n".join(OUT) + "\n")
-    print(f"wrote {os.path.join(R, 'summary', 'summary.md')}")
+        text = "\n\n".join(OUT) + "\n"
+        with open(os.path.join(OUTDIR, f"{name}.md"), "w") as f:
+            f.write(text)
+        allout.append(text)
+    with open(os.path.join(OUTDIR, "summary.md"), "w") as f:
+        f.write("\n\n".join(allout))
+    print(f"wrote {len(want)} sections to {OUTDIR} (summary.md, {', '.join(n + '.md' for n in want)})")
 
 
 if __name__ == "__main__":
