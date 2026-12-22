@@ -26,6 +26,7 @@ import torch  # noqa: E402
 from omegaps_relax import data as D  # noqa: E402
 from omegaps_relax import export as EX  # noqa: E402
 from omegaps_relax import relax as R  # noqa: E402
+from omegaps_relax import search as SR  # noqa: E402
 from omegaps_relax import tasks as T  # noqa: E402
 from omegaps_relax import train as TR  # noqa: E402
 
@@ -64,6 +65,8 @@ def run_one(X, y, task, k=5, depth=None, soft=False, M=None, method="exact", see
         w_pol, cur, sweeps = TR.polish(spec, w_t1, X, y, time_limit=polish_time)
         out.update(polished_loss=cur / n, polish_sweeps=sweeps, polish_s=time.time() - t2)
         w_final = w_pol
+    if task != "bmf":
+        out["size"] = SR.model_size(spec, w_final, X)
     if Xte is not None:
         nte = Xte.size if task == "bmf" else Xte.shape[0]
         out["test_loss_native"] = T.discrete_loss(spec, w_native, Xte, yte) / nte

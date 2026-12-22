@@ -85,6 +85,102 @@ def solve_cc_minsize(spec, X, s, seed=0, epochs=1000, lr=0.1, init="prototype", 
                 n_items=w2["A"].sum(1).tolist()), w2
 
 
+def fit_cc_auglag(spec, X, s, seed=0, epochs=1000, lr=0.1, init="prototype", item_scale=0.3,
+                  inner=25, rho0=1.0, rho_mult=2.0, rho_max=1000.0):
+    """Augmented-Lagrangian training of exactly-one clustering with min cluster size s.
+    With g_t = (s - E|cover_t|) / s (scaled violation), the penalty per cluster is
+        psi_t = rho/2 * (max(0, mu_t/rho + g_t)^2 - (mu_t/rho)^2)   (in units of errors),
+    mu_t <- max(0, mu_t + rho g_t) every `inner` epochs, and rho grows by rho_mult whenever the
+    largest violation did not halve. Returns (theta, mu_lin, history); mu_lin is the multiplier
+    per covered row of the final linearisation, used for T1 rounding of G_mu as in E7."""
+    torch.manual_seed(seed)
+    Xt = torch.as_tensor(X, dtype=torch.float64)
+    th0 = spec.init(seed, item_scale=item_scale, X=X, y=None, how=init)
+    raw = {k_: torch.logit(v.clamp(1e-4, 1 - 1e-4)).requires_grad_(True) for k_, v in th0.items()}
+    opt = torch.optim.Adam(list(raw.values()), lr=lr)
+    n = X.shape[0]
+    mu = torch.zeros(spec.k, dtype=torch.float64)
+    rho = rho0 * s
+    last_viol = float("inf")
+    hist = []
+    for ep in range(epochs):
+        opt.zero_grad()
+        th = {k_: torch.sigmoid(v) for k_, v in raw.items()}
+        P = T.pattern_probs(spec, th, Xt)
+        err = (1.0 - T.top_expected(spec, th, P)).sum()
+        size = P.sum(0)
+        g = (s - size) / s
+        psi = (rho / 2) * (torch.clamp(mu / rho + g, min=0.0) ** 2 - (mu / rho) ** 2)
+        obj = (err + psi.sum() + spec.lam * th["A"].sum()) / n
+        obj.backward()
+        opt.step()
+        if (ep + 1) % inner == 0:
+            with torch.no_grad():
+                gd = g.detach()
+                mu = torch.clamp(mu + rho * gd, min=0.0)
+                viol = float(torch.clamp(gd, min=0.0).max())
+                if viol > 0.5 * last_viol:
+                    rho = min(rho * rho_mult, rho_max * s)
+                last_viol = viol
+        hist.append((err.item(), size.min().item(), rho))
+    with torch.no_grad():
+        th = {k_: torch.sigmoid(v).detach().clone() for k_, v in raw.items()}
+        size = T.pattern_probs(spec, th, Xt).sum(0)
+        mu_lin = torch.clamp(mu + rho * (s - size) / s, min=0.0) / s
+    return th, mu_lin, hist
+
+
+def repair_min_size(spec, w, X, s, extra=None):
+    """Make every cluster cover >= s rows by dropping items (dropping an item never shrinks an
+    itemset's cover): for an undersized cluster, drop the item whose removal gives the lowest
+    constrained loss, until it is large enough. Returns (w, #items dropped)."""
+    w = {k_: v.copy() for k_, v in w.items()}
+    dropped = 0
+    for t in range(spec.k):
+        while T.covers(spec, w, X)[:, t].sum() < s and w["A"][t].any():
+            best = None
+            for j in np.flatnonzero(w["A"][t]):
+                w["A"][t, j] = 0
+                v = T.discrete_loss(spec, w, X, None, extra)
+                w["A"][t, j] = 1
+                if best is None or v < best[0]:
+                    best = (v, j)
+            w["A"][t, best[1]] = 0
+            dropped += 1
+    return w, dropped
+
+
+def solve_cc_auglag(spec, X, s, seed=0, epochs=1000, lr=0.1, init="prototype", item_scale=0.3,
+                    polish_time=None):
+    """Augmented Lagrangian, T1 rounding of the final linearisation G_mu, constrained polish,
+    then feasibility repair and a second polish if a cluster is still too small."""
+    t0 = time.time()
+    th, mu_lin, hist = fit_cc_auglag(spec, X, s, seed=seed, epochs=epochs, lr=lr, init=init,
+                                     item_scale=item_scale)
+    fit_s = time.time() - t0
+    lin = lambda th_, Xt_: -(mu_lin * T.pattern_probs(spec, th_, Xt_).sum(0)).sum()  # noqa: E731
+    w, g0, g1 = TR.round_t1(spec, th, X, None, extra=lin, check=True)
+    big = float(X.shape[0] + 1)
+    pen = size_penalty_np(spec, s, big)
+    rounded_loss = T.discrete_loss(spec, w, X, None, pen)
+    w2, cur, sweeps = TR.polish_generic(spec, w, X, None, extra=pen, time_limit=polish_time)
+    sizes = T.covers(spec, w2, X).sum(0)
+    feasible_before_repair = bool((sizes >= s).all())
+    n_dropped = 0
+    if not feasible_before_repair:
+        w2, n_dropped = repair_min_size(spec, w2, X, s, extra=pen)
+        w2, cur, sweeps2 = TR.polish_generic(spec, w2, X, None, extra=pen, time_limit=polish_time)
+        sizes = T.covers(spec, w2, X).sum(0)
+    errors = float(T.discrete_errors(spec, w2, X, None).sum())
+    return dict(fit_s=fit_s, total_s=time.time() - t0, final_mu=mu_lin.tolist(), final_rho=hist[-1][2],
+                relaxed_errors=hist[-1][0], relaxed_min_size=hist[-1][1],
+                G_before_round=g0, G_after_round=g1, rounded_constrained_loss=rounded_loss,
+                polished_constrained_loss=cur, polish_sweeps=sweeps, errors=errors,
+                feasible_before_repair=feasible_before_repair, repair_dropped=n_dropped,
+                feasible=bool((sizes >= s).all()), cluster_sizes=sizes.tolist(),
+                n_items=w2["A"].sum(1).tolist()), w2
+
+
 # ====================================================================== E8
 def polish_bmf(w, X, max_sweeps=200, time_limit=None):
     """Block-coordinate descent on BMF reconstruction error. Exact: every accepted block move

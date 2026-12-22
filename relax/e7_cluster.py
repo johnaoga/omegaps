@@ -54,6 +54,9 @@ def main():
     ap.add_argument("--desc", action="store_true",
                     help="lexicographic descriptive objective: errors first, then maximise the total "
                          "#items of the descriptions (reward 1/(k*m+1) per item, < one error in total)")
+    ap.add_argument("--method", default="lagrangian", choices=["lagrangian", "auglag", "lagrangian+repair"],
+                    help="auglag: augmented Lagrangian + repair (follow-up); lagrangian+repair: the E7 "
+                         "Lagrangian with the same repair step (ablation). Both skip the unconstrained run.")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(1)
@@ -65,6 +68,28 @@ def main():
     for seed in range(a.seeds):
         base = dict(dataset=ds, k=a.k, min_frac=a.min_frac, min_size=s, seed=seed, n=int(X.shape[0]),
                     objective="desc" if a.desc else "cp2019", lam=lam)
+        if a.method != "lagrangian":
+            if a.method == "auglag":
+                r, w = XT.solve_cc_auglag(spec, X, s, seed=seed, epochs=a.epochs, polish_time=a.polish_time)
+            else:
+                r, w = XT.solve_cc_minsize(spec, X, s, seed=seed, epochs=a.epochs, polish_time=a.polish_time)
+                r["feasible_before_repair"] = r["feasible"]
+                r["repair_dropped"] = 0
+                if not r["feasible"]:
+                    pen = XT.size_penalty_np(spec, s, float(X.shape[0] + 1))
+                    w, r["repair_dropped"] = XT.repair_min_size(spec, w, X, s, extra=pen)
+                    w, r["polished_constrained_loss"], _ = TR.polish_generic(spec, w, X, None, extra=pen,
+                                                                             time_limit=a.polish_time)
+                    sizes = T.covers(spec, w, X).sum(0)
+                    r.update(errors=float(T.discrete_errors(spec, w, X, None).sum()),
+                             feasible=bool((sizes >= s).all()), cluster_sizes=sizes.tolist(),
+                             n_items=w["A"].sum(1).tolist())
+            res = dict(base, method="exact-" + a.method, secs=r["total_s"], **r, **label_agreement(spec, w, X, y))
+            res["model"] = w["A"].tolist()
+            with open(a.out, "a") as f:
+                f.write(json.dumps(res) + "\n")
+            print(ds, a.k, a.min_frac, seed, a.method, res["errors"], res["feasible"], f"{res['secs']:.1f}s", flush=True)
+            continue
         # (a) unconstrained CP 2019 objective
         t0 = time.time()
         th, _ = TR.fit(spec, X, None, seed=seed, epochs=a.epochs, lr=0.1, param="logit",

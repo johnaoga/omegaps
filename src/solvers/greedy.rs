@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use crate::circuit::bitset::BitSet;
 use crate::circuit::circuit::{Circuit, ParameterSet};
 use crate::circuit::eval::{BitEvaluator, Overlay, TrainingSet};
-use crate::circuit::node::{Node, NodeId};
+use crate::circuit::node::{Node, NodeId, Threshold};
 use crate::data::database::Database;
 use crate::solvers::result::SolverResult;
 
@@ -54,6 +54,14 @@ pub struct GreedyConfig {
 
     /// Stop after this much time and return the best solution so far.
     pub time_limit: Option<Duration>,
+
+    /// Start every learned SoftGate threshold at α = 1 (its first unary threshold param on)
+    /// instead of α = 0. With α = 0 a soft gate covers every example whatever its items, and
+    /// with α = 1 but no item it covers none, so no single flip from the all-off start can
+    /// open a useful soft pattern: Algorithm 1 stopped at the constant (majority) model.
+    /// From α = 1, adding an item opens an OR pattern, and raising α tightens it towards an AND.
+    /// Ignored when start_all_on is set and for circuits without soft gates.
+    pub soft_alpha_one: bool,
 }
 
 impl Default for GreedyConfig {
@@ -62,6 +70,7 @@ impl Default for GreedyConfig {
             start_all_on: false,
             or_root_optimisation: true,
             time_limit: None,
+            soft_alpha_one: true,
         }
     }
 }
@@ -186,6 +195,21 @@ pub fn solve_greedy(circuit: &Circuit, database: &Database, config: &GreedyConfi
     let mut on = vec![false; circuit.len()];
     for &p in &all_params {
         on[p] = config.start_all_on;
+    }
+    if config.soft_alpha_one && !config.start_all_on {
+        for node in &circuit.nodes {
+            if let Node::SoftGate {
+                threshold: Threshold::Learned(ts),
+                ..
+            } = node
+            {
+                if let Some(&t0) = ts.first() {
+                    if circuit.nodes[t0].is_param() {
+                        on[t0] = true;
+                    }
+                }
+            }
+        }
     }
     if ts.n_examples() == 0 {
         let params = ParameterSet::from_ids(all_params.into_iter().filter(|&p| on[p]));
@@ -315,6 +339,25 @@ mod tests {
                 },
             ],
         }
+    }
+
+    /// Soft CL (one α-gate) on data where item 0 decides the label: from the all-off start
+    /// (α = 0) no single flip helps; from α = 1 the greedy selects item 0 and reaches 0 errors.
+    #[test]
+    fn test_greedy_soft_cl_leaves_trivial_model() {
+        let db = db_item0_positive();
+        let c = crate::problems::concept_learning::build_soft_circuit(2, 1);
+        let old = solve_greedy(
+            &c,
+            &db,
+            &GreedyConfig {
+                soft_alpha_one: false,
+                ..GreedyConfig::default()
+            },
+        );
+        let new = solve_greedy(&c, &db, &GreedyConfig::default());
+        assert_eq!(old.error, 2, "all-off start keeps the constant model");
+        assert_eq!(new.error, 0);
     }
 
     #[test]
@@ -525,7 +568,7 @@ mod tests {
                         .map(|(items, label)| LabeledTransaction { items: items[..m].to_vec(), label: Some(*label) })
                         .collect(),
                 };
-                let config = GreedyConfig { start_all_on: all_on, or_root_optimisation: or_root, time_limit: None };
+                let config = GreedyConfig { start_all_on: all_on, or_root_optimisation: or_root, time_limit: None, soft_alpha_one: true };
                 let start = if all_on { ParameterSet::from_ids(c.param_node_ids()) } else { ParameterSet::new() };
                 let res = solve_greedy(&c, &db, &config);
                 prop_assert_eq!(res.error, compute_error(&c, &res.params, &db));

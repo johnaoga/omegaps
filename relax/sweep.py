@@ -10,6 +10,8 @@ e1    rounding gap: 13 CP4IM sets x {cl, rl, pdt} x 5 relaxations x seeds, full 
 e2g   E2 gradient side: 13 sets x {cl, rl, pdt, cl-soft, rl-soft} x 4 inits x seeds (exact)
 e5s   E5 our side with alpha-gates: 13 sets x {cl, rl} soft x seeds x 10 CV folds
 e10   stability: 13 sets x {cl, rl} x {exact, wthresh} x 10 seeds x 10 CV folds (test accuracy)
+e10h  the two-phase hybrid on the E10 grid (held-out accuracy of the best E1 variant)
+e12   size vs accuracy: 13 sets x {cl, rl, cl-soft} x k in {1,2,3,5,10} x seeds x 10 folds
 Finished (dataset, task, method, seed, fold) keys already in --out are skipped, so a killed
 job can simply be resubmitted.
 """
@@ -50,6 +52,13 @@ def grid(name, seeds):
     elif name == "e5s":  # E5 our side, alpha-gate circuits on the CV split (exact relaxation)
         for ds, task, seed, fold in itertools.product(CP4IM, ["cl", "rl"], range(seeds), range(10)):
             yield dict(dataset=ds, task=task, method="exact", seed=seed, fold=fold, soft=True)
+    elif name == "e10h":  # follow-up: the two-phase hybrid on the E10 CV grid (held-out accuracy)
+        for ds, task, seed, fold in itertools.product(CP4IM, ["cl", "rl"], range(seeds), range(10)):
+            yield dict(dataset=ds, task=task, method="hybrid", seed=seed, fold=fold)
+    elif name == "e12":  # follow-up: size against accuracy, k sweep (exact relaxation, CV)
+        for ds, (task, soft), kk, seed, fold in itertools.product(
+                CP4IM, [("cl", False), ("rl", False), ("cl", True)], [1, 2, 3, 5, 10], range(seeds), range(10)):
+            yield dict(dataset=ds, task=task, method="exact", seed=seed, fold=fold, soft=soft, kk=kk)
     elif name == "e10":
         for ds, task, method, seed, fold in itertools.product(CP4IM, ["cl", "rl"], ["exact", "wthresh"],
                                                               range(seeds), range(10)):
@@ -65,6 +74,8 @@ def key(d):
     if d.get("soft") or d.get("init", OPT["init"]) != OPT["init"] or \
             d.get("item_scale", OPT["item_scale"]) != OPT["item_scale"]:
         extra = (bool(d.get("soft")), d.get("init"), d.get("item_scale"))
+    if "kk" in d:  # e12: the number of patterns varies
+        extra = extra + ("k", d["kk"])
     return (d["dataset"], d["task"], d["method"], d["seed"], d["fold"]) + extra
 
 
@@ -112,8 +123,11 @@ def main():
         try:
             opt = dict(OPT)
             opt.update({k_: j[k_] for k_ in ("init", "item_scale") if k_ in j})
+            tk = dict(TASK_K[j["task"]])
+            if "kk" in j:
+                tk["k"] = j["kk"]
             res, *_ = run_one(X, y, j["task"], method=j["method"], seed=j["seed"], Xte=Xte, yte=yte,
-                              threads=a.threads, soft=j.get("soft", False), **TASK_K[j["task"]], **opt)
+                              threads=a.threads, soft=j.get("soft", False), **tk, **opt)
             res.update(j)
             res["wall_s"] = time.time() - t0
         except Exception as e:  # keep the sweep going; record the failure

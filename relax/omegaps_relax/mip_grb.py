@@ -70,12 +70,15 @@ def _leaf_path(depth, leaf):
 
 
 def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, min_size=None,
-          mip_focus=None, verbose=False, lam=0.0, hamming=None):
+          mip_focus=None, verbose=False, lam=0.0, hamming=None, lower_bound=None, cutoff=None):
     """Optimise the discrete loss of `spec` on (X, y) with Gurobi.
 
     min_size : CC only; every cluster must cover at least this many transactions.
     warm     : a discrete model (dict as in tasks.py) used as MIP start.
     hamming  : with `warm`, restrict to a Hamming ball of this radius around it (local branching).
+    lower_bound : add the valid inequality  objective >= lower_bound  (a bound proved elsewhere).
+    cutoff   : only solutions with objective <= cutoff are of interest (Gurobi Cutoff); with
+               cutoff = best known - 1, "infeasible" proves the best known model optimal.
     Returns dict(w, obj, bound, gap, status, runtime, n_vars, n_constrs, trajectory).
     """
     gp = _gp()
@@ -185,6 +188,10 @@ def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, mi
     if lam:
         extra_obj = lam * gp.quicksum(A[t, j] for t in range(k) for j in range(d))
     m.setObjective(err + extra_obj, GRB.MINIMIZE)
+    if lower_bound is not None:
+        m.addConstr(err + extra_obj >= lower_bound, name="imposed_lower_bound")
+    if cutoff is not None:
+        m.Params.Cutoff = cutoff
 
     binvars = {"A": A, **top}
     if warm is not None:
