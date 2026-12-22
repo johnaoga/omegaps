@@ -1,6 +1,6 @@
 # Gradient learning of pattern-set circuits without a rounding gap — experiment report
 
-Every experiment of the plan (E0–E10) was run again on the CECI clusters (lemaitre4 and manneback), whatever its earlier status. This report gives each experiment's question, setup, results and findings. The numbers come from the tables in [`summary/`](summary/). Those tables are a snapshot made by `relax/analysis/summarize.py` on 22 Dec 2026 (see [Reproduce](#reproduce)).
+Every experiment of the plan (E0–E10) was run again on the CECI clusters (lemaitre4 and manneback), whatever its earlier status. A second round of follow-up experiments (E4T, E5b–E14, bounds) answers the questions the first round left open; see [Follow-up experiments](#follow-up-experiments). This report gives each experiment's question, setup, results and findings. The numbers come from the tables in [`summary/`](summary/). Those tables are a snapshot made by `relax/analysis/summarize.py` and `relax/analysis/stats.py` on 22–23 Dec 2026 (see [Reproduce](#reproduce)).
 
 ## Status
 
@@ -8,24 +8,35 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | --- | --- | --- | --- | --- |
 | E0 | Are the closed forms exact, and does the evaluator match omegaps? | 360 models + brute force | Done | Largest error 5.8e-15; 360 of 360 models match `omegaps eval`; T1 rounding never ends above F(θ) in 1,950 runs |
 | E1 | How large is each relaxation's rounding gap? | 1,950 + 390 hybrid | Done | T1 rounding never ends above F(θ). Rounding the exact relaxation at 0.5 still loses on 12 of 390 runs, by up to 36 points. After polishing, exact and weighted-threshold are equally often best (23 of 39) |
-| E2 | How far is gradient + polish from the MIP? | 2,600 gradient runs, 65 HiGHS, 65 Gurobi | Gurobi 38 of 65 | Beats or ties HiGHS (1 h) on 38 of 65 circuits. Beats or ties Gurobi (20 min) on 14 of 38: wins on large data, loses on small data |
-| E3 | Does a gradient warm start help the MIP? | 65 × (cold, warm, lb1, lb2) HiGHS, 65 Gurobi | Gurobi pending | HiGHS warm better than cold on 32 of 65, worse on 8. HiGHS rarely improves the gradient model it was given |
+| E2 | How far is gradient + polish from the MIP? | 2,600 gradient runs, 65 HiGHS, 65 Gurobi | Done | Beats or ties HiGHS (1 h) on 38 of 65 circuits and Gurobi (20 min) on 28 of 65: wins on all large-data circuits, loses on small data. With ILS (E13) it beats or ties Gurobi on 64 of 65 |
+| E3 | Does a gradient warm start help the MIP? | 65 × (cold, warm, lb1, lb2) HiGHS, 65 Gurobi | Gurobi 52 of 65 | HiGHS warm better than cold on 32 of 65, worse on 8. Gurobi warm better than cold at the same 10 min on 29 of 52, worse on 10 |
 | E4 | When do m-of-n gates pay off? | 2,700 | Done | For 0.25 < m/n < 0.75 the α-gate is 8–10 test-error points better than the best DNF. At the extremes they tie |
-| E5 | Rule sets and lists against baselines | 1,170 baseline folds + 1,300 α-gate + 5,200 (E10) runs + 130 omegaps CV runs | Done | Gradient circuits 88.5–89.3 % mean test accuracy; RIPPER 90.5, BRS 90.0, CART-5 89.7, RL-Net 88.4, CORELS 86.9, DR-Net 86.6 |
+| E5 | Rule sets and lists against baselines | 1,170 baseline folds + 1,300 α-gate + 5,200 (E10) runs + 130 omegaps CV runs | Done | Gradient circuits 88.5–89.3 % mean test accuracy; RIPPER 90.5, BRS 90.0, CART-5 89.7, RL-Net 88.4, CORELS 86.9, DR-Net 86.6. No difference is significant after correction (see STATS) |
 | E6 | Itemset trees against DL8.5 and CART | 1,170 folds + omegaps CV | Done | Depth-2 itemset trees beat optimal depth-2 DL8.5 trees (train 90.3 vs 88.2, test 85.9 vs 84.7). DL8.5 on item pairs is better still (91.5 / 87.6) |
 | E7 | Exactly-one clustering with a minimum size | 117 settings × 5 seeds + 117 Gurobi | Done | The CP 2019 objective is degenerate; a minimum size fixes it. Gurobi proves optima on small data and is better there; the gradient wins only where Gurobi times out (krkp, mush, spli) |
-| E8 | Boolean matrix factorisation | 39 settings | Gurobi pending | Gradient beats ASSO on 32 of 39 and omegaps greedy on 34 of 35, but ASSO + polish beats it on 24 of 39 |
+| E8 | Boolean matrix factorisation | 39 settings | Gurobi 35 of 39 | Gradient beats ASSO on 32 of 39 and omegaps greedy on 34 of 35, but ASSO + polish beats it on 24 of 39. Gurobi improves the better start on 22 of 35 |
 | E9 | Scaling | 108 settings | Done (HiGHS: no result at N = 100k in 8 h) | Gradient time per epoch grows as N^0.54. 10⁶ rows train in 16–19 min. HiGHS cannot cope at N ≥ 30k |
-| E10 | Stability over seeds and folds | 5,200 | Done | Exact beats weighted threshold on test accuracy (cl 87.4 vs 86.7; rl 86.6 vs 86.5), with lower seed variance |
+| E10 | Stability over seeds and folds | 5,200 | Done | Exact beats weighted threshold on test accuracy (cl 87.4 vs 86.7; rl 86.6 vs 86.5), with lower seed variance; neither difference is significant |
+| E4T | Why do α-gates beat DNFs in E4? | theory + 30 (n, m) searches | Done | A k-term DNF must disagree with a balanced m-of-n concept on at least (C(n,m) − k)/((n−m+1)2ⁿ) of inputs; the best 20-term DNF found is 7–17 % off at balanced m, close to E4's learned DNFs |
+| E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps cannot be used (see E5c) |
+| E6b | DL8.5 over mined and gradient-learned itemsets | 13 × 10 folds × 5 methods | Done | DL8.5 depth 3 over gradient itemsets: 89.2 % test, above DL8.5 depth 3 (88.1) and level with DL8.5 depth 4 (89.1) |
+| E7b | Augmented Lagrangian and repair for min-size clustering | 117 settings × 5 seeds × 2 | Done | The repair step makes every setting feasible; the augmented Lagrangian itself adds nothing over the Lagrangian |
+| E9b | Train K > 5 patterns, prune to 5 | 7 N × 2 tasks × 3 K × 3 seeds | Done | K = 10 or 20 then pruning recovers all 5 planted terms in all 3 seeds on 27 of 28 settings (K = 5 directly: 3 of 14) |
+| E10h | Hybrid relaxation on held-out data | 2,600 | Done | Hybrid = exact on test accuracy; better than weighted threshold for cl (+0.57, p = 0.004) |
+| E11 | Is the relaxation needed? | 65 circuits × 5 starts × 10–100 seeds | Done | Per start, the gradient is best (large data: 4.1 % vs 5.8 % from random). 100 random restarts with swap moves, cheaper than 10 gradient runs, are as good |
+| E12 | Size against accuracy | 3 tasks × 5 k × 13 × 10 folds × 5 seeds | Done | Accuracy rises with k up to 5 (cl 81.8 → 88.3 %), then by about 1 point to k = 10. Only cl with k = 1 is on the accuracy/literals Pareto front |
+| E13 | Stronger local search (swaps, permutations, ILS) | 65 × 2 starts × 10 seeds | Done | 150 s of ILS beats or ties Gurobi (20 min) on 64 of 65 circuits, strictly better on 31; reaches 20 of Gurobi's 21 proved optima |
+| E14 | Why do α-gates help cl but not rl? | 13 × 2 tasks × 3 variants × 5 seeds × 10 folds | Done | Started from the itemset model, α-gates improve both train and test, for cl and rl; from scratch they use 3–4× more literals |
+| Bounds | Why the MIP bound is 0; certificates and an imposed lower bound | 65 + 50 + 31 Gurobi | Queued | The LP relaxation reaches 0 errors with every selection at ½; the only non-zero bounds are mostly the trivial duplicate-row bound |
 
 **Still running** when this snapshot was taken:
-- The Gurobi queue (two workers; the WLS academic license allows two sessions): E2 cold at 38 of 65, then E8 warm (39) and E3 warm (65).
+- The Gurobi queue (two workers; the WLS academic license allows two sessions): E3 warm at 52 of 65 and E8 at 35 of 39, then the bound experiments (65 local certificates, 50 imposed lower bounds, 31 cutoff tests).
 
 The progress table (`summary/progress.md`) lists runs found against runs planned for every component. Rerun the summary script once the queue ends.
 
 ## Setup common to all experiments
 
-- **Data**: the 13 CP4IM datasets: audi, aust, hecl, hepa, krkp, lymp, mush, prtu, soyb, spli, ttt, vote, zoo.
+- **Data**: the 13 CP4IM datasets: audi, aust, hecl, hepa, krkp, lymp, mush, prtu, soyb, spli, ttt, vote, zoo. "Large" below means krkp, mush and spli (3,190–8,124 rows); the other 10 have at most 958 rows.
 - **Circuits**: concept learning `cl` (k = 5 terms), rule lists `rl` (k = 5), depth-2 itemset trees `pdt`, and their m-of-n versions `cl-soft` / `rl-soft` (α-gates).
 - **Gradient pipeline**: exact multilinear relaxation F(θ) = E[L(W)], Adam for 1,000 epochs, T1 sequential rounding (never raises F), then a 1-flip polish (soft gates: item flip and α ± 1 jointly).
 - **Initialisation**: prototype initialisation unless stated.
@@ -98,14 +109,16 @@ Two-phase hybrid (weighted threshold, then exact), with the same seeds, against 
 **Setup.**
 - Gradient: 65 circuits (13 datasets × cl, rl, pdt, cl-soft, rl-soft) × 4 initialisations (uniform U(0, 0.15); prototype with item scales 0.1, 0.3, 0.5) × 10 seeds = 2,600 runs.
 - HiGHS: omegaps, 1 h, 4 threads.
-- Gurobi: cold start, 20 min, 16 threads (38 of 65 done).
+- Gurobi: cold start, 20 min, 16 threads (65 of 65).
 
 **Results** (training errors; full table in `summary/E2.md` and `summary/e2_gradient_vs_mip.csv`):
 - **Against HiGHS 1 h:** the gradient's best model is at least as good on **38 of 65** circuits and strictly better on **26**. By circuit (≤ / <): cl 9/6, rl 10/8, pdt 7/5, cl-soft 5/2, rl-soft 7/5.
 - HiGHS proves optimality on 19 circuits. The gradient finds that optimum on 9 of them.
-- **Against Gurobi 20 min (38 circuits so far):** the gradient is at least as good on 14 and strictly better on 10.
-  - Gurobi proves 13 optima, all of them 0-error ones except prtu pdt (43).
-  - Gurobi beats HiGHS on 20 of the 38 circuits and ties on 14.
+- **Against Gurobi 20 min (65 circuits):** the gradient is at least as good on 28 and strictly better on 17.
+  - On the 15 large-data circuits (krkp, mush, spli) it is strictly better on 13 and ties on the other 2 (mush α-gates, both 0).
+  - On the 50 small-data circuits it is at least as good on only 13 and strictly better on 4.
+  - Gurobi proves 21 optima, all of them 0-error ones except prtu pdt (43) and soyb cl-soft (5).
+  - Gurobi beats HiGHS on 32 of the 65 circuits, ties on 24 and loses on 9.
 - **Where each method wins:**
 
   | dataset, circuit | gradient | HiGHS 1 h | Gurobi 20 min |
@@ -123,8 +136,8 @@ Two-phase hybrid (weighted threshold, then exact), with the same seeds, against 
 
 **Findings.**
 1. **On large data the gradient gives the best models.** On krkp (3,196 rows), mush (8,124) and spli (3,190), both MIP solvers stall far from the gradient solution.
-2. **On small data Gurobi wins.** For aust, hecl, hepa and lymp, a 20-minute Gurobi solve finds clearly better models, especially for α-gates (hecl rl-soft: 2 vs 17). The gradient is a local method; 40 restarts do not find these optima.
-3. **MIP lower bounds are useless here.** Gurobi's lower bounds are 0 on almost every instance (big-M formulations), so it proves optimality only when it reaches 0 errors.
+2. **On small data Gurobi wins against this pipeline.** For aust, hecl, hepa and lymp, a 20-minute Gurobi solve finds clearly better models, especially for α-gates (hecl rl-soft: 2 vs 17). The gap comes from the 1-flip polish, not from the relaxation: with swap and permutation moves and 150 s of iterated local search (E13) the gradient model reaches Gurobi's error or better on 49 of the 50 small-data circuits.
+3. **MIP lower bounds are almost useless here.** Gurobi's final bound is below 1 error on 47 of the 65 circuits, so it proves optimality only when it reaches 0 errors. The non-zero bounds are on prtu (15–43), soyb (2–5), spli (1) and a few pdt circuits; on prtu, soyb and spli they mostly equal the trivial bound from identical rows with different labels (15, 2 and 1 errors). [Bounds](#bounds--why-the-mip-bound-is-0-certificates-and-an-imposed-lower-bound) explains why.
 4. Prototype initialisation is the better default.
 
 ## E3 — does a gradient warm start help the MIP?
@@ -137,7 +150,7 @@ Two-phase hybrid (weighted threshold, then exact), with the same seeds, against 
 - lb1: local branching within Hamming radius 20 of the model, 10 min;
 - lb2: warm start from lb1, 50 min.
 
-Gurobi will compare a 10-minute warm run with the cold E2 run's incumbent at the same 10-minute mark (queued).
+Gurobi compares a 10-minute warm run with the cold E2 run's incumbent at the same 10-minute mark (52 of 65 done).
 
 **Results (HiGHS, 65 circuits):**
 - Final error, warm against cold: better on **32**, equal on 25, worse on 8. Proved optimal: cold 19, warm 20.
@@ -146,11 +159,17 @@ Gurobi will compare a 10-minute warm run with the cold E2 run's incumbent at the
 - Local branching then warm (lb2) against warm alone: better 9, equal 49, worse 7.
 - One crash: HiGHS's multi-threaded code aborted (`free(): invalid pointer`) on aust rl-soft, three times. A single-threaded run completed: 62 errors, not proved optimal.
 
+**Results (Gurobi, 52 of 65 circuits so far):**
+- At the same 10-minute mark, warm is better than cold on **29**, equal on 13 and worse on 10. Every cold run had an incumbent by then.
+- Warm after 10 minutes against cold after 20: better 19, equal 18, worse 15.
+- The primal integral over the first 10 minutes is lower with the warm start on 34 of 48.
+
 **Findings.**
 1. A warm start mostly helps by **giving HiGHS a good incumbent at time 0**: cold runs on krkp and spli, and on mush for cl, rl and pdt, never reach the gradient's quality in an hour.
 2. A warm start does not make HiGHS prove optimality more often (19 against 20 proofs).
 3. Local branching adds little.
 4. A warm start can also hurt: on 8 small instances cold HiGHS ends better, because the start steers the search.
+5. **Gurobi uses a warm start better than HiGHS.** Half its warm runs are ahead of the cold run at the same time, and a 10-minute warm run beats or ties a 20-minute cold run on 37 of 52.
 
 ## E4 — planted m-of-n concepts: α-gates against DNFs
 
@@ -186,6 +205,7 @@ Exact recovery of the planted (J, m), all noise levels:
 2. **In that range the planted concept is usually recovered:** in 73–100 % of runs, except 2-of-6 (47 %).
 3. **At the extremes the α-gate neither helps nor hurts.** For m near 1 or near n the concept is an OR or an AND that a DNF expresses directly, and the test errors are within 0.7 points of each other. Recovery is low there because the target is almost constant (e.g. 1-of-14 is true on nearly every row), so many (J, m) fit the data equally well; test error stays at the noise level.
 4. A run takes 80–220 s (15 restarts, one core).
+5. E4T explains the gap theoretically: it is a representation gap for n = 10 and 14, a learning gap for n = 6.
 
 ## E5 — rule sets and rule lists against baselines
 
@@ -222,10 +242,11 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 
 **Findings.**
 1. **Gradient circuits are competitive with the best rule learners.** The best variants (α-gate concept learning 89.3 %, rule lists 89.1 %) are about 1 point behind RIPPER and level with BRS and CART-5. They beat CORELS, DR-Net, RL-Net and the greedy learners, at a fixed size of 5 rules.
-2. **α-gates help concept learning:** 89.34 against 88.46 for plain itemset terms. They do not help rule lists (88.50 vs 89.06).
+2. **α-gates help concept learning:** 89.34 against 88.46 for plain itemset terms. Trained from scratch they do not help rule lists (88.50 vs 89.06); started from the itemset model they do (E14).
 3. Exact relaxation against weighted threshold: better for cl (88.46 vs 87.80), level for rl (89.06 vs 88.98). See also E10.
-4. **An exact solver under a time limit generalises badly.** omegaps HiGHS, stopped after 5 minutes per fold, scores 77–79 % because its incumbents are poor. omegaps greedy for α-gates returns trivial models (63 %) and needs a fix.
-5. **The default BRS never finishes.** With imodels' default `maxlen=10` it enumerates all 10-literal combinations before fitting and never ended (130 of 130 folds timed out at 30 min). It was rerun with `maxlen=3`, the rule length of the BRS paper.
+4. **An exact solver under a time limit generalises badly.** omegaps HiGHS, stopped after 5 minutes per fold, scores 77–79 % because its incumbents are poor.
+5. **omegaps greedy for α-gates had a bug, now fixed.** Every soft gate started at α = 0, which is true on every row, so no single flip could lower the error and the greedy returned the majority-class model (63.3 %). It now starts with α = 1 (`GreedyConfig::soft_alpha_one`, with a regression test). After the fix: cl-soft 83.8 %, rl-soft 85.3 %. The pre-fix rows are kept as `omegaps-greedy-alpha0-*`.
+6. **The default BRS never finishes.** With imodels' default `maxlen=10` it enumerates all 10-literal combinations before fitting and never ended (130 of 130 folds timed out at 30 min). It was rerun with `maxlen=3`, the rule length of the BRS paper.
 
 ## E6 — itemset trees against DL8.5 and CART
 
@@ -258,6 +279,7 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 2. **Optimal pair tests beat gradient itemset tests at depth 2.** DL8.5 with pairs has the higher training accuracy on 9 of 13 datasets (the gradient on 3, one tie) (91.5 vs 90.3) and on test accuracy (87.6 vs 85.9). So the gradient pdt is far from the depth-2 itemset optimum, which must be at least as good as the optimal pair tree.
 3. At depth 3 the advantage is gone: pdt3 87.8 against DL8.5-d3 88.1 and CART-d3 87.4.
 4. Itemset trees put more items in each test (11.9 for depth 2) than pair trees (5.2): fewer nodes, but not smaller.
+5. Combining both, DL8.5 over gradient-learned itemsets, gives the best trees (E6b).
 
 ## E7 — exactly-one clustering with a minimum cluster size
 
@@ -287,7 +309,7 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 1. **The minimum size is needed.** Without it the CP 2019 objective is solved by trivial partitions; with it the problem becomes meaningful.
 2. **One-hot attributes still make exact partitions easy.** Any attribute's value split covers each row exactly once, so many settings still have 0-error optima. The descriptive objective separates these solutions.
 3. **Gurobi for small data, the gradient for large.** Gurobi is the right tool on small datasets, where it is better on about a third of the settings and never worse. On the largest datasets the gradient method finds partitions, often exact ones, that Gurobi cannot reach in 15 minutes.
-4. **Its weak point is k = 5 with the descriptive objective,** where the Lagrangian does not reach feasibility.
+4. **Its weak point is k = 5 with the descriptive objective,** where the Lagrangian does not reach feasibility. A repair step fixes this (E7b).
 
 ## E8 — Boolean matrix factorisation
 
@@ -299,7 +321,7 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 - ASSO: best τ, with and without the same polish.
 - omegaps greedy: 1 h, plus a 4,000 s guard.
 - HiGHS: 1 h, only for n·d·k ≤ 3·10⁶.
-- Gurobi: 15 min, warm-started from the better of the gradient and ASSO + polish models (queued).
+- Gurobi: 15 min, warm-started from the better of the gradient and ASSO + polish models (35 of 39; the 4 largest matrices are skipped).
 
 **Results** (reconstruction error in cells; full table `summary/E8.md`):
 - Gradient best against ASSO: better on **32 of 39**, worse on 7.
@@ -316,10 +338,12 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
   | greedy (35 settings) | 21.5 |
   | HiGHS (15 settings) | 19.2 |
 
+- Gurobi (35 settings) improves on its start on **22**, ties on 13: 14.62 % of cells wrong against 14.76 % for the start. Its bound is non-zero only for k = 2 (13 of 13 settings) and twice for k = 5.
+
 **Findings.**
 1. **The gradient method beats every method it does not share a step with:** ASSO, greedy and the time-limited MIP.
 2. **The polish matters more than the starting point.** Applying the same block polish to ASSO gives the best results on 24 of 39 settings.
-3. A good BMF pipeline is therefore: run ASSO and the gradient method, polish both, keep the better (this is the Gurobi warm start).
+3. A good BMF pipeline is therefore: run ASSO and the gradient method, polish both, keep the better, and give it to Gurobi, which still improves it on 22 of 35 settings.
 
 ## E9 — scaling
 
@@ -354,7 +378,7 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 
 **Findings.**
 1. **The gradient method scales.** 10⁶ rows train in 16–19 minutes on one core, and time grows sublinearly in N per epoch.
-2. **It does not always find the planted model.** With k = 5 its error is 1–2.7× the planted model's error: it hits the planted model exactly at N = 30k (cl), but stays at 2.3× at 10⁶ rows. With k ≥ 10 terms it reaches the planted error.
+2. **It does not always find the planted model.** With k = 5 its error is 1–2.7× the planted model's error: it hits the planted model exactly at N = 30k (cl), but stays at 2.3× at 10⁶ rows. With k ≥ 10 terms it reaches the planted error, and training 10 patterns then pruning to 5 recovers the planted model (E9b).
 3. **Greedy is fast but poor.** It is about 3× worse than the gradient on error.
 4. **HiGHS stops being useful beyond about 10⁴ rows,** where its incumbent becomes worse than greedy's. At 10⁵ rows it gives no model at all within 8 h.
 
@@ -379,13 +403,255 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 
 ---
 
+## Follow-up experiments
+
+These experiments answer the questions the first round left open. Their tables are in `summary/E4T.md`, `E5B.md`, `E6B.md`, `E7B.md`, `E9B.md`, `E11.md`, `E13.md`, `E14.md`, `BOUNDS.md` and `STATS.md`.
+
+### E4T — why α-gates beat DNFs on balanced m-of-n concepts
+
+**Question.** Can the 8–10-point gap of E4 be justified theoretically, or is it a learning failure?
+
+**Setting.** As in E4: x uniform on {0,1}^d, target f(x) = [at least m of the n relevant bits are 1], label noise η. For any classifier g, test error = η + (1 − 2η)·δ(g, f), with δ the probability that g and f disagree. One α-gate represents f exactly (δ = 0).
+
+**Proposition 1 (size).** Every DNF equal to f has at least C(n, m) terms.
+*Proof.* A point with exactly m ones among the relevant bits is true. A term covering it can contain only positive literals on those m ones. If it had fewer than m of them, turning off one of the point's ones that the term does not mention would give a false point the term still covers. So each such point needs its own term, with exactly its m ones.
+
+**Proposition 2 (approximation).** Every DNF g with k terms has
+δ(g, f) ≥ max(0, C(n, m) − k) / ((n − m + 1)·2ⁿ).
+*Proof sketch.* Count, between the slice of points with m ones and the slice with m − 1 ones, the points g gets right on the first and wrong on the second. A covered point of the m-slice whose term has fewer than m positive literals has a covered, false neighbour in the (m − 1)-slice. At most k points of the m-slice are covered only by terms with exactly m literals. Each point of the (m − 1)-slice has n − m + 1 neighbours in the m-slice. Missing a point of the m-slice costs 2⁻ⁿ; covering a neighbour below costs at least 2⁻ⁿ/(n − m + 1). (The full proof is in `relax/analysis/e4_theory.py`.)
+
+**Consequences.**
+- The bound is 0 when C(n, m) ≤ k: with k = 20, for every m when n = 6, and for m ∈ {1, n − 1, n} when n = 10 or 14. It is tiny when m is near 1 or n, because those slices hold little mass. This is why E4's extremes tie.
+- It peaks at m ≈ n/2: 3.8 % for n = 10, m = 5 and 2.6 % for n = 14, m = 7.
+
+**Upper bracket.** The bound is not tight, so we also searched for the best 20-term DNF on the full cube (every point once, which is the exact uniform distribution; exact relaxation, T1, swap moves and 30 s of ILS, best of 3 seeds).
+
+| n | m | C(n, m) | lower bound (k = 20) | best 20-term DNF found | E4 learned DNF | E4 α-gate |
+| --: | --: | --: | --: | --: | --: | --: |
+| 6 | 2 | 15 | 0 | 0 | 0.096 | 0.032 |
+| 6 | 3 | 20 | 0 | 0 | 0.029 | 0 |
+| 10 | 4 | 210 | 0.027 | 0.074 | 0.109 | 0 |
+| 10 | 5 | 252 | 0.038 | 0.113 | 0.144 | 0 |
+| 10 | 6 | 210 | 0.037 | 0.107 | 0.136 | 0 |
+| 14 | 6 | 3003 | 0.020 | 0.118 | 0.146 | 0 |
+| 14 | 7 | 3432 | 0.026 | 0.167 | 0.188 | 0 |
+| 14 | 8 | 3003 | 0.026 | 0.160 | 0.188 | 0.023 |
+
+δ values; E4 columns convert E4's noise-free test error, best over k. All 30 (n, m) pairs are in `summary/E4_theory.md`.
+
+**Findings.**
+1. **The gap is mostly representational.** For n = 10 and 14 at balanced m, even the best 20-term DNF found on the exact distribution disagrees with the target on 7–17 % of inputs, and E4's learned DNFs are only 2–4 points worse than that. No DNF learner with 20 terms could close the gap.
+2. **For n = 6 the gap is a learning gap.** An exact 20-term DNF exists (C(6, 3) = 20), yet E4's DNFs stay up to 9.6 points off. With 6 relevant bits and finite samples, the DNF learner does not find it.
+3. **The extremes tie for a reason.** When C(n, m) ≤ k, or the m-slice has little mass, a k-term DNF is (almost) exact, so the α-gate has nothing to gain.
+
+### Bounds — why the MIP bound is 0, certificates and an imposed lower bound
+
+**Why the bound stays at 0.** In every formulation the LP relaxation reaches 0 errors with fractional selections. For concept learning with k ≥ 2: set every item-selection, pattern-selection and cover variable to ½. The linking constraints hold, every negative row stays at output 0, and every positive row reaches output 1 through two half-covered patterns. This construction is for concept learning. For rule lists and trees the final Gurobi bound is also below 1 on most circuits, and a final bound below 1 means the root LP bound is below 1: their LP relaxations also reach (almost) 0 errors. Cuts do not remove these fractional solutions, so the bound rises only by branching. With thousands of binary variables, branching does not get far within 20 minutes:
+- Gurobi's final bound is below 1 error on 47 of the 65 E2 circuits, and below 1 on 83 of the 117 E2 + E3 runs.
+- The non-zero bounds are on prtu (15–43), soyb (2–5) and spli (1), plus a few pdt circuits (hepa 1.1, lymp 1.3, vote 3.9). On prtu, soyb and spli most of them equal the trivial bound from identical rows with different labels: 15, 2 and 1 errors. Only prtu pdt (43) and soyb cl-soft (5) are proved optimal with a non-zero error.
+
+**Experiments (in the Gurobi queue; results in `summary/BOUNDS.md` once done):**
+1. **Local certificates.** Gurobi restricted to Hamming radius 5 and 20 around the E3 gradient model (5 min each, 65 circuits). "Optimal" means no better model exists within that radius.
+2. **An imposed lower bound.** A valid bound from decomposition: OPT ≥ Σ_b OPT(block b) over a partition of the rows, because a model's errors on the whole data are the sum of its errors on the blocks. Blocks of 40 rows, chained by nearest neighbour so that similar rows share a block, are solved exactly (30 s each). Their sum is added as the constraint "errors ≥ LB" to a warm-started MIP (5 min), for the 10 small datasets (50 circuits). This shows how much a valid bound helps Gurobi close the gap.
+3. **Cutoff tests.** A cold MIP with Cutoff = best known − 1 (20 min) for the 31 small-data circuits whose best known error (E2, E13) is non-zero and not proved optimal. "Infeasible" proves the best known model optimal.
+
+### E11 — is the relaxation needed?
+
+**Question.** With the same rounding and local search, does the gradient start matter, or would a cheap start do as well?
+
+**Setup.** 65 circuits. Starts: gradient with 1,000, 100 and 10 epochs; the prototype initialisation without training; a random model. Seeds 0–9, and 0–99 for random. Each start gets the 1-flip polish ("polished") and then swap and permutation moves ("plus", 300 s). Best of 10 seeds per circuit.
+
+| start | mean % train error, polished | plus | circuits ≤ gradient (plus) | median time, 10 seeds (s) |
+| --- | ---: | ---: | ---: | ---: |
+| gradient, 1,000 epochs | 6.40 | 6.07 | 65 | 47 |
+| gradient, 100 epochs | 6.51 | **5.96** | 47 | 16 |
+| gradient, 10 epochs | 7.90 | 6.79 | 32 | 25 |
+| initialisation only | 8.93 | 7.69 | 24 | 11 |
+| random | 7.83 | 7.06 | 23 | 0.4 |
+| 100 random restarts | — | **5.57** | 41 | < gradient |
+
+- Large datasets: random start + polish 5.83 % against 4.10 % from the gradient; with swap moves 5.41 % against 3.56 %.
+- 100 random restarts take less time than the 10 gradient runs. With swap moves they are as good: 6.17 % against 6.82 % on small data (at least as good on 32 of 50), 3.59 % against 3.56 % on large data (9 of 15). The comparison is capped at 100 random seeds.
+
+**Findings.**
+1. **The gradient is the best single start,** especially on large data, where a random start ends 1.7 points worse after the same polish.
+2. **100 epochs suffice.** They give the same final quality as 1,000 in a third of the time.
+3. **The relaxation is not needed when restarts are cheap and the local search is strong.** 100 random restarts with swap moves match the gradient start. The relaxation's case therefore rests on scale (E9: one gradient run handles 10⁶ rows, where each random restart and local search also grows with N) and on the guarantees of T1 rounding, not on final training error at this data size.
+
+### E12 and significance tests — size against accuracy
+
+**Setup.** cl, rl and cl-soft with k ∈ {1, 2, 3, 5, 10}, 10-fold CV, 5 seeds, best seed per fold by training error. Literals are counted after removing patterns that never act on the training fold. Significance tests: Friedman with Nemenyi over datasets, Wilcoxon signed-rank with Holm correction, both in `relax/analysis/stats.py`.
+
+| model | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| cl: test acc / literals | 81.8 / 4.4 | 85.2 / 9.9 | 87.5 / 15.1 | 88.3 / 23.2 | 89.4 / 41.4 |
+| rl | 83.0 / 5.2 | 86.6 / 9.9 | 87.7 / 13.8 | 88.0 / 21.1 | 88.6 / 39.3 |
+| cl-soft (α-gates) | 87.9 / 21.2 | 88.4 / 38.4 | 88.6 / 53.5 | 89.6 / 74.1 | 89.6 / 107.4 |
+
+Baselines for comparison: CORELS 86.9 / 4.5, checklist 87.0 / 8.1, BRS 90.0 / 12.0, RIPPER 90.5 / 16.3, CART-5 89.7 / 77.5.
+
+**Findings.**
+1. **Accuracy saturates at k ≈ 5.** Going from 5 to 10 terms adds about 1 point for cl and 0.6 for rl.
+2. **On the accuracy/literals Pareto front are CORELS, the checklist, BRS, RIPPER, DiBRL (by accuracy) and our cl with k = 1 (by size).** At equal literals, RIPPER and BRS are 1–3 points more accurate than our plain circuits.
+3. **α-gates buy accuracy at small k, at a cost in literals.** cl-soft with k = 1 (87.9 %) matches cl with k = 3–5, but a gate lists all its items, so it counts 21 literals.
+4. **No accuracy difference is significant after correction.** Over 24 methods the Friedman test rejects equal ranks (p = 0.005), but every method is within the Nemenyi critical difference (10.1 ranks) of the best (DiBRL, average rank 7.1). Wilcoxon tests over the 13 datasets, Holm-corrected per gradient variant, find no significant difference between any gradient circuit and any baseline; the closest are the hybrid rl against RL-Net-5 (+2.5 points, p_Holm = 0.055) and cl-soft against imodels' greedy rule list (+5.2, p_Holm = 0.074). 13 datasets give these tests little power.
+5. **E10's differences are not significant either:** exact against weighted threshold, cl +0.71 points (p = 0.15), rl +0.10 (p = 0.92); seed standard deviations do not differ (p ≥ 0.3).
+
+### E13 — stronger local search
+
+**Question.** Is the small-data gap to Gurobi (E2) due to the relaxation or to the 1-flip polish?
+
+**Setup.** New moves in `relax/omegaps_relax/search.py`:
+- swap: drop one item and add another in a pattern, all candidates at once;
+- permutation: exchange two patterns (rule order matters in rule lists);
+- iterated local search (ILS): perturb a few variables, re-optimise, keep the best.
+
+65 circuits × {gradient, random} start × 10 seeds, 150 s per run in total. Best of 10 seeds.
+
+**Results** (full table `summary/E13.md`):
+- ILS reaches **Gurobi's 20-minute error or better on 64 of 65 circuits** and is strictly better on 31. The exception is soyb cl-soft (7 against Gurobi's proved 5).
+- It reaches **20 of the 21 optima Gurobi proved**; the plain E2 pipeline reached 9.
+- Examples: hecl rl-soft 17 → 1 (Gurobi 2), hecl cl-soft 19 → 1 (Gurobi 4), aust rl-soft 52 → 20 (Gurobi 41), ttt rl-soft 164 → 13 (Gurobi 97), mush rl 80 → 0 (Gurobi 3,696).
+- Gradient start against random start (after ILS): gradient better or equal on 55 of 65. Random is better on 10, mostly α-gate rule lists on large data (krkp rl-soft 13 against 115).
+
+**Findings.**
+1. **The gap to Gurobi on small data was a local-search gap.** With richer moves the gradient pipeline matches a 20-minute MIP in 150 s on one core.
+2. **Swap moves matter most for α-gates and rule lists,** where 1-flip moves cannot exchange an item without passing through a worse model.
+3. ILS from a random start is a strong baseline in its own right (see E11).
+
+### E14 — α-gates in concept learning against rule lists
+
+**Question.** Why did α-gates help cl but not rl in E5?
+
+**Setup.** CV, 5 seeds × 10 folds, cl and rl. Three variants:
+- hard: itemset terms;
+- soft: α-gates trained from scratch;
+- soft_from_hard: the hard model turned into α-gates with α = |items| (the same function, checked), then the soft polish. Its training error can only go down.
+
+| task | variant | train acc | test acc | literals | gates that are plain ANDs | training rows decided by a partial match |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| cl | hard | 92.0 | 87.2 | 20.8 | — | — |
+| cl | soft | 93.8 | 88.7 | 71.1 | 0.01 | 0.50 |
+| cl | soft_from_hard | 93.5 | 88.4 | 23.2 | 0.64 | 0.24 |
+| rl | hard | 90.3 | 86.2 | 15.1 | — | — |
+| rl | soft | 91.9 | 87.5 | 48.9 | 0.02 | 0.75 |
+| rl | soft_from_hard | 92.7 | 87.7 | 18.2 | 0.57 | 0.25 |
+
+Started from the hard model, α-gates improve test accuracy on 8 of 13 datasets for cl (−1.1 points of test error) and on 9 of 13 for rl (−1.5).
+
+**Findings.**
+1. **α-gates help rule lists as well.** In E5 the rl-soft models were worse than rl because they were trained from scratch and polished with 1-flip moves only; started from the itemset model they are better than it on both training and test.
+2. **From scratch, α-gates are large and rarely plain ANDs:** 3–4× the literals of an itemset model, and half (cl) or three quarters (rl) of the training rows are decided by a partial match. Started from the itemset model, most gates stay ANDs (57–64 %) and the model stays small (+2–3 literals).
+3. **Recommended use:** train itemsets, convert to α-gates and polish. It keeps the model small and still gains 1–1.5 points.
+
+### E9b — more patterns, then prune
+
+**Question.** In E9 the gradient with k = 5 found the planted 5-term DNF only sometimes. Does overparameterising help?
+
+**Setup.** E9's N axis (m = 50, planted 5 terms of 3 items, 5 % noise), N from 10³ to 10⁶, cl and rl, 3 seeds. Train K ∈ {5, 10, 20} patterns, then greedily drop the pattern whose removal raises the error least until 5 remain, polish, then swap moves.
+
+**Results.** With K = 10 or 20, all 5 planted terms are recovered in every seed on 27 of 28 settings (N = 10⁴ rl, K = 10: 4.67 of 5), and the final error equals the planted model's error. With K = 5 directly, 11 of 14 settings miss a term in at least one seed (4.0–4.7 terms on average) and the error is 1.4–2.4× the planted error. Time grows with K: at N = 10⁶, 20–25 min for K = 5, 31–35 min for K = 10, 43–50 min for K = 20.
+
+**Finding.** **Overparameterise, then prune.** Training twice as many patterns and pruning back recovers the planted model essentially always, at about 1.5× the time. This removes the main weakness found in E9.
+
+### E7b — augmented Lagrangian and repair for min-size clustering
+
+**Question.** E7's Lagrangian often ended infeasible for k = 5. Do an augmented Lagrangian or a repair step fix that?
+
+**Setup.** The E7 settings (117), 5 seeds. Three methods:
+- the E7 Lagrangian;
+- an augmented Lagrangian on g = (s − size)/s, multiplier update every 25 epochs, penalty doubled when the violation does not halve, then T1 with the linearised objective;
+- the Lagrangian followed by a repair step (drop items from too-small clusters until every cluster reaches the minimum size, then polish).
+
+The augmented Lagrangian is also followed by the repair step if it ends infeasible.
+
+**Results** (best of 5 seeds; `summary/E7B.md`):
+- Lagrangian alone: feasible on 99 of 117 settings (desc k = 5: 8 of 13).
+- With the repair step, both methods are feasible on 117 of 117.
+- The augmented Lagrangian is feasible before repair on only 64 % of runs.
+- Augmented Lagrangian against Lagrangian + repair, same settings: better 26, equal 54, worse 37. On the descriptive objective with k = 5 the repair route is clearly better (112.5 against 184.2 mean errors).
+- Augmented Lagrangian against Gurobi: better 20, equal 35, worse 45 of 100.
+
+**Finding.** **The repair step solves feasibility; the augmented Lagrangian does not add to it.** Use the plain Lagrangian, then repair and polish.
+
+### E6b — DL8.5 over mined and gradient-learned itemsets
+
+**Question.** E6 showed that DL8.5 over item pairs beats gradient itemset trees. What if DL8.5 chooses among itemsets learned by the gradient?
+
+**Setup.** DL8.5 (optimal trees) whose node tests are:
+- mined itemsets: 2–3 items, support ≥ 10 %, top 2,000 by information gain (`dl85-d2-mined3`);
+- gradient itemsets: the patterns learned by pdt2, pdt3, cl and rl on the training fold, 5 seeds each (`dl85-d{2,3}-grad`), optionally with item pairs added (`-pairs`).
+
+10-fold CV, same folds.
+
+| method | train acc | test acc |
+| --- | ---: | ---: |
+| DL8.5 depth 2 (items) | 88.2 | 84.7 |
+| pdt depth 2, gradient | 90.3 | 85.9 |
+| DL8.5 depth 2 over gradient itemsets | 92.8 | 87.3 |
+| DL8.5 depth 2, items + pairs | 91.5 | 87.6 |
+| DL8.5 depth 2 over gradient itemsets + pairs | 92.9 | 87.7 |
+| DL8.5 depth 2 over mined 2–3-itemsets | 92.1 | 88.2 |
+| pdt depth 3, gradient | 92.5 | 87.8 |
+| DL8.5 depth 3 (items) | 92.5 | 88.1 |
+| DL8.5 depth 4 (items, E6) | 95.6 | 89.1 |
+| **DL8.5 depth 3 over gradient itemsets** | **95.6** | **89.2** |
+
+DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its internal nodes.
+
+**Findings.**
+1. **The hybrid works.** DL8.5 at depth 3 over gradient-learned itemsets has the highest test accuracy of all trees in E6 and E6b (89.2 %). That is a point above DL8.5 at depth 3 and level with DL8.5 at depth 4, which uses 13.2 internal nodes on average against at most 7 at depth 3. Its training accuracy equals depth-4 DL8.5's.
+2. **The gradient supplies better candidate tests than single items,** and DL8.5 supplies the optimal tree structure that the gradient pdt lacks. At depth 2 the hybrid beats the gradient pdt by 1.4 points.
+3. **At depth 2, mined 2–3-itemsets are as good or better** (88.2 % against 87.3–87.7 %), at the cost of a mining step and a 2,000-test candidate set; the gradient supplies 15–87 distinct tests per fold (median 50).
+
+### E5b and E5c — more baselines from the literature
+
+**Setup.** Same folds as E5.
+- **Predictive checklists** (Zhang et al. 2021): the authors' MIP (0-1 loss, at most 10 items, any threshold M), solved by CBC through python-mip in 10 minutes per fold (CPLEX is not available). A checklist is one m-of-n gate over positive items, the same model class as one α-gate.
+- **Logic of Hypotheses** (Bizzaro et al., KR 2026): the authors' `AndOrModel` as a DNF of 5 or 64 terms. Fixed hyperparameters: the median of the authors' tuned DNF configurations; no per-dataset tuning.
+- **DiBRL** (Xue et al., PAKDD 2026): no public code, so our reimplementation of the paper's section 3 (`fit_dibrl`). One logic layer of 32 AND + 32 OR units (and 8 + 8), the paper's masks and margin-modulated output, straight-through hardening, LDAM loss with deferred re-weighting. Predictions use the hardened rules only.
+- **RuleNaps** (Paulus et al., KDD 2026): the authors' code. It is an unsupervised association-rule miner; we add the label as two items and use the rules whose consequent is a label item.
+
+**Results** (mean test accuracy over 13 datasets; per-dataset table in `summary/E5B.md` and `summary/E5.md`):
+
+| method | mean test acc | literals |
+| --- | ---: | ---: |
+| DiBRL, 32 + 32 units (our reimplementation) | **91.1** | 2,199 |
+| RIPPER (E5) | 90.5 | 16 |
+| grad exact cl-soft (E5) | 89.3 | — |
+| DiBRL, 8 + 8 units | 87.4 | 680 |
+| checklist MIP | 87.0 | 8 |
+| Logic of Hypotheses, 5 terms | 84.8 | — |
+| Logic of Hypotheses, 64 terms | 85.8 | — |
+
+- **Checklist against one α-gate** (gradient, k = 1, same model class): 88.0 % against 87.0 %; the α-gate is better on 8 datasets and worse on 5. The checklist MIP is proved optimal on 33 of 125 folds within 10 minutes. On spli CBC finds no feasible checklist within the time limit on 5 of 10 folds; its spli accuracy is the mean of the other 5. (python-mip's progress callback crashed CBC on hepa, lymp, spli, hecl and vote; those folds were rerun with the progress log off.)
+- **Logic of Hypotheses.** A first run with negations enabled collapsed to a constant prediction (≈ 50 %) on krkp, mush, aust and spli; the authors' reported runs use no negations, and our binarisation already contains each item's complement. Without negations LoH reaches 84.8 % (5 terms) and 85.8 % (64 terms). It is close to the other learners on 12 datasets but stays at 59–60 % on spli (287 items), where per-dataset tuning, which we did not do, is probably needed. The negation runs are kept as `loh5-neg` / `loh64-neg`.
+- **RuleNaps cannot serve as a classifier here.** On the CP4IM data it never produced a rule containing the label item, with the authors' settings or with weaker regularisation, and also not on a sparse binarization (only items of support ≤ ½, which loses no information on any of the 13 datasets and lowers density from 18–50 % to 7–33 %). As a check of the code itself, we ran the authors' own pipeline on their own synthetic data (experiment 1, 200 planted rules, their tuned parameters): it recovered **0 of 200** rules, its largest weight staying at 0.036 against the extraction threshold of 0.2 (`relax/analysis/rulenaps_sanity.py`). The repository's `requirements.txt` is missing, so a library-version difference cannot be ruled out. RuleNaps is left out of E5.
+
+**Findings.**
+1. **An α-gate learned by gradient matches the checklist MIP** on the checklist's own model class, in seconds instead of up to 10 minutes per fold.
+2. **DiBRL with 64 units is the most accurate method,** but its rule set is two orders of magnitude larger than RIPPER's or ours (2,199 literals). At 8 + 8 units (680 literals) it falls to 87.4 %, below our 5-term circuits. None of these differences is significant after correction.
+3. **The two differentiable DNF learners we could run (LoH, DiBRL-8) are 1–4 points below our 5-term circuits** at comparable or larger size; LoH with untuned hyperparameters fails on spli.
+
+### E10h — the hybrid relaxation on held-out data
+
+**Setup.** As E10 (13 datasets, cl and rl, 10 seeds × 10 folds): weighted threshold for the first 70 % of the epochs, then exact, then T1 and polish.
+
+**Results.** Hybrid against exact: cl −0.14 points (p = 0.74), rl −0.03 (p = 0.87). Hybrid against weighted threshold: cl **+0.57** (10 wins, 1 loss, p = 0.004; fold level p = 0.003), rl +0.07 (p = 0.97). Seed variance does not differ.
+
+**Finding.** The hybrid's training-error advantage (E1) does not carry over to test accuracy against the exact relaxation; both beat the weighted threshold for concept learning.
+
+---
+
 ## Conclusions
 
 1. **The theory holds numerically** (E0, E1). The exact relaxation is exact, and T1 rounding never raises the relaxed loss. The "no rounding gap" property belongs to T1 rounding: plain 0.5 thresholding of the exact relaxation can still lose badly.
-2. **The 1-flip polish matters most for final quality** (E1, E8). After polishing, the exact and weighted-threshold relaxations are close on training error; the exact one is slightly better and more stable on test data (E10). The two-phase hybrid is the best variant overall.
-3. **The method is strongest where MIP solvers fail: large data** (E2, E3, E7, E9). On mush, krkp and spli, and on synthetic data up to 10⁶ rows, it finds models that HiGHS and Gurobi cannot reach. On small data, Gurobi finds better optima within minutes.
-4. **m-of-n gates are worth having** (E4, E5). They win clearly on balanced threshold concepts and raise concept-learning accuracy on real data, to 89.3 %. That is about level with BRS and CART-5 and 1 point behind RIPPER.
-5. **Itemset trees beat single-item trees at the same depth, but the gradient is not optimal for them** (E6). DL8.5 over pairs beats the gradient on depth-2 trees.
+2. **Local search decides the final quality** (E1, E8, E11, E13). After the 1-flip polish, exact and weighted-threshold relaxations are close. With swap and permutation moves and iterated local search, the pipeline matches or beats a 20-minute Gurobi solve on 64 of 65 circuits in 150 s, and reaches 20 of Gurobi's 21 proved optima.
+3. **The relaxation gives the best start, but not an irreplaceable one** (E11). Per start it beats random and untrained models clearly, most of all on large data. With a strong local search, 100 cheap random restarts do as well at this data size. Its case rests on scale (E9: 10⁶ rows in under 20 minutes) and on T1's guarantee.
+4. **The method is strongest where MIP solvers fail: large data** (E2, E3, E7, E9). On mush, krkp and spli, and on synthetic data up to 10⁶ rows, it finds models that HiGHS and Gurobi cannot reach. MIP lower bounds are 0 or trivial almost everywhere, because the LP relaxation reaches 0 errors with half-selected variables (Bounds).
+5. **m-of-n gates are worth having, and the gap to DNFs is a representation gap** (E4, E4T, E14). A k-term DNF provably cannot approximate a balanced m-of-n concept well, and the best 20-term DNF found is 7–17 % off where one α-gate is exact. On real data α-gates help both concept learning and rule lists when they start from the itemset model.
+6. **On held-out accuracy the gradient circuits are level with the established rule learners** (E5, E5b, E12, STATS): 88–89.6 % against RIPPER 90.5, BRS 90.0 and CART-5 89.7, with no significant difference after correction. One α-gate matches the checklist MIP on its own model class.
+7. **Hybrids with exact methods are the most promising direction** (E6b, E8, E9b). DL8.5 over gradient-learned itemsets gives the best trees (89.2 % at depth 3). Gurobi warm-started from the polished gradient or ASSO model gives the best factorisations. Training more patterns and pruning recovers planted models that a direct k = 5 run misses.
 
 ## Changes made to run the plan
 
@@ -408,7 +674,11 @@ All changes are on branch `experiments` of `omegaps`.
   - sbatch scripts for every experiment.
   - `hpc/make_grb_tasks.py` and `hpc/grb_worker.sbatch`.
   - Reruns: `hpc/e9_mip_rerun.sbatch` (`relax/e9_scaling.py --mip-only`).
-- **Analysis:** `relax/analysis/summarize.py` (see below).
+- **Follow-up drivers:** `relax/e11_ablation.py`, `e13_ils.py`, `e14_alpha.py`, `e9_prune.py`, `grb_bounds.py` (certificates, cutoff tests, decomposition bound), and new modes in `sweep.py` (e10h, e12), `e6_trees.py` (DL8.5 over mined and gradient itemsets), `e7_cluster.py` (`--method auglag | lagrangian+repair`) and `e5_baselines.py` (checklist, LoH, DiBRL, RuleNaps).
+- **Search:** `relax/omegaps_relax/search.py`: swap and permutation moves, `polish_plus`, iterated local search, model size.
+- **omegaps (Rust):** the greedy now starts α-gates at α = 1 (`GreedyConfig::soft_alpha_one`); regression test `test_greedy_soft_cl_leaves_trivial_model`. The full test suite passes (174 tests, `cargo test --release --features mip`).
+- **HPC:** `hpc/env.sh` now initialises the module system itself: jobs submitted from a non-login shell loaded the system libpython and crashed numpy with a bus error. `hpc/make_cutoff_tasks.py` adds Gurobi cutoff tests.
+- **Analysis:** `relax/analysis/summarize.py` (see below), `followups.py` (the follow-up sections), `stats.py` (significance tests, size against accuracy), `e4_theory.py` (E4T) and `rulenaps_sanity.py`.
 
 ## Reproduce
 
@@ -419,10 +689,12 @@ source hpc/env.sh                                   # modules + venv
 python relax/analysis/summarize.py --results results                     # all, into results/summary/
 python relax/analysis/summarize.py --results results --exp E2,E3         # some experiments
 python relax/analysis/summarize.py --results results --out reports/summary   # refresh this snapshot
+python relax/analysis/e4_theory.py report --results results --out reports/summary
+python relax/analysis/stats.py --results results --summary reports/summary   # significance tests
 ```
 
 Each run writes:
 - `progress.md`: runs found against runs planned;
-- `E0.md` … `E10.md`: one file per experiment;
+- `E0.md` … `E10.md` and the follow-up sections (`E4T.md` … `E14.md`, `BOUNDS.md`, `STATS.md`): one file per experiment;
 - `summary.md`: everything in one file;
 - the CSV tables behind each section.

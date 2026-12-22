@@ -1,0 +1,22 @@
+dataset,task,soft,k,mode,tag,threads,radius,model_loss,warm,status,obj,bound,gap,runtime,proved_optimal,sol_count,certified,improved,status_name
+audi,cl,False,5,cert,audi_cl,16,5,0.0,results/e3/audi_cl/model.json,2,0.0,0.0,0.0,0.06575846672058105,True,1,True,False,optimal
+audi,cl,False,5,cert,audi_cl,16,20,0.0,results/e3/audi_cl/model.json,2,0.0,0.0,0.0,0.06298971176147461,True,1,True,False,optimal
+audi,rl,False,5,cert,audi_rl,16,5,1.0,results/e3/audi_rl/model.json,2,0.0,0.0,0.0,9.374953269958496,True,2,False,True,optimal
+audi,rl,False,5,cert,audi_rl,16,20,1.0,results/e3/audi_rl/model.json,2,0.0,0.0,0.0,8.608886957168579,True,2,False,True,optimal
+audi,cl,True,5,cert,audi_cl_soft,16,5,3.0,results/e3/audi_cl_soft/model.json,2,1.0,1.0,0.0,2.6476521492004395,True,3,False,True,optimal
+audi,cl,True,5,cert,audi_cl_soft,16,20,3.0,results/e3/audi_cl_soft/model.json,2,0.0,0.0,0.0,0.7873871326446533,True,4,False,True,optimal
+audi,rl,True,5,cert,audi_rl_soft,16,5,2.0,results/e3/audi_rl_soft/model.json,2,0.0,0.0,0.0,2.0231897830963135,True,3,False,True,optimal
+audi,rl,True,5,cert,audi_rl_soft,16,20,2.0,results/e3/audi_rl_soft/model.json,2,0.0,0.0,0.0,2.8168742656707764,True,3,False,True,optimal
+audi,pdt,False,3,cert,audi_pdt,16,5,3.0,results/e3/audi_pdt/model.json,9,2.0,0.8850393700787222,0.5574803149606389,300.05607748031616,False,2,False,True,time limit
+audi,pdt,False,3,cert,audi_pdt,16,20,3.0,results/e3/audi_pdt/model.json,2,0.0,0.0,0.0,27.522329330444336,True,4,False,True,optimal
+aust,cl,False,5,cert,aust_cl,16,5,62.0,results/e3/aust_cl/model.json,9,59.0,11.717948717946342,0.8013906996958247,300.1549868583679,False,4,False,True,time limit
+aust,rl,False,5,cert,aust_rl,16,5,61.0,results/e3/aust_rl/model.json,9,58.0,2.3874235921539366e-12,0.9999999999999588,300.21029448509216,False,4,False,True,time limit
+aust,cl,False,5,cert,aust_cl,16,20,62.0,results/e3/aust_cl/model.json,9,58.0,0.0,1.0,300.1703288555145,False,4,False,True,time limit
+aust,rl,False,5,cert,aust_rl,16,20,61.0,results/e3/aust_rl/model.json,9,54.0,2.7853275241795927e-12,0.9999999999999484,300.1942799091339,False,5,False,True,time limit
+aust,pdt,False,3,cert,aust_pdt,16,5,67.0,results/e3/aust_pdt/model.json,9,66.0,3.7999999999997436,0.9424242424242464,300.12843227386475,False,2,False,True,time limit
+aust,cl,True,5,cert,aust_cl_soft,16,5,61.0,results/e3/aust_cl_soft/model.json,9,56.0,0.0,1.0,300.03659534454346,False,6,False,True,time limit
+aust,pdt,False,3,cert,aust_pdt,16,20,67.0,results/e3/aust_pdt/model.json,9,63.0,3.751665644813329e-12,0.9999999999999405,300.4031481742859,False,5,False,True,time limit
+aust,cl,True,5,cert,aust_cl_soft,16,20,61.0,results/e3/aust_cl_soft/model.json,9,55.0,0.0,1.0,300.2792842388153,False,7,False,True,time limit
+aust,rl,True,5,cert,aust_rl_soft,16,5,64.0,results/e3/aust_rl_soft/model.json,9,61.0,1.3642420526593924e-12,0.9999999999999777,307.2192270755768,False,3,False,True,time limit
+hecl,cl,False,5,cert,hecl_cl,16,5,29.0,results/e3/hecl_cl/model.json,9,28.0,22.24261294261311,0.20562096633524604,300.07457089424133,False,2,False,True,time limit
+aust,rl,True,5,cert,aust_rl_soft,16,20,64.0,results/e3/aust_rl_soft/model.json,9,56.0,2.3874235921539366e-12,0.9999999999999574,300.14484548568726,False,8,False,True,time limit

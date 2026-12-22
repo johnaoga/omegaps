@@ -9,10 +9,10 @@ Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks
 | E1           | two-phase hybrid runs                                 |     390 |       390 | complete |
 | E2           | gradient runs (4 inits x 10 seeds)                    |    2600 |      2600 | complete |
 | E2           | HiGHS cold 1 h                                        |      65 |        65 | complete |
-| E2           | Gurobi cold 20 min                                    |      54 |        65 | partial  |
+| E2           | Gurobi cold 20 min                                    |      65 |        65 | complete |
 | E3           | HiGHS warm 1 h                                        |      65 |        65 | complete |
 | E3           | HiGHS local branching (lb1, lb2)                      |      65 |        65 | complete |
-| E3           | Gurobi warm 10 min                                    |       0 |        65 | missing  |
+| E3           | Gurobi warm 10 min                                    |      65 |        65 | complete |
 | E4           | planted m-of-n runs                                   |    2700 |      2700 | complete |
 | E5           | baseline ripper (folds)                               |     130 |       130 | complete |
 | E5           | baseline corels (folds)                               |     130 |       130 | complete |
@@ -38,7 +38,7 @@ Planned counts follow the sbatch arrays and the Gurobi queue (hpc/make_grb_tasks
 | E7           | Gurobi 15 min                                         |     117 |       117 | complete |
 | E8           | gradient + ASSO                                       |      39 |        39 | complete |
 | E8           | omegaps greedy                                        |      35 |        39 | partial  |
-| E8           | Gurobi warm 15 min                                    |       0 |        39 | missing  |
+| E8           | Gurobi warm 15 min                                    |      35 |        39 | partial  |
 | E9           | settings (gradient + greedy)                          |     108 |       108 | complete |
 | E9           | HiGHS (N <= 100k)                                     |      90 |        96 | partial  |
 | E10          | runs (13 x 2 tasks x 2 methods x 10 folds x 10 seeds) |    5200 |      5200 | complete |
