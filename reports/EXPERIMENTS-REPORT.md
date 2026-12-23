@@ -20,6 +20,7 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E4T | Why do α-gates beat DNFs in E4? | theory + 30 (n, m) searches | Done | A k-term DNF must disagree with a balanced m-of-n concept on at least (C(n,m) − k)/((n−m+1)2ⁿ) of inputs; the best 20-term DNF found is 7–17 % off at balanced m, close to E4's learned DNFs |
 | E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps produces no class rule with any setting and is left out (see E5c-R) |
 | E6b | DL8.5 over mined and gradient-learned itemsets | 13 × 10 folds × 5 methods | Done | DL8.5 depth 3 over gradient itemsets: 89.2 % test, above DL8.5 depth 3 (88.1) and level with DL8.5 depth 4 (89.1) |
+| E6c | Controls for the hybrid trees: do they need the gradient itemsets? | 13 × 10 folds × 6 configs | Done | No: the same number of top-gain mined itemsets (support 3 %) gives 89.9 % against 89.2 % (p = 0.62). Gradient itemsets beat items alone and random itemsets of the same sizes (fold-level p = 0.011 and 0.001) |
 | E7b | Augmented Lagrangian and repair for min-size clustering | 117 settings × 5 seeds × 2 | Done | The repair step makes every setting feasible; the augmented Lagrangian itself adds nothing over the Lagrangian |
 | E9b | Train K > 5 patterns, prune to 5 | 7 N × 2 tasks × 3 K × 3 seeds | Done | K = 10 or 20 then pruning recovers all 5 planted terms in all 3 seeds on 27 of 28 settings (K = 5 directly: 3 of 14) |
 | E10h | Hybrid relaxation on held-out data | 2,600 | Done | Hybrid = exact on test accuracy; better than weighted threshold for cl (+0.57, p = 0.004) |
@@ -609,6 +610,33 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 1. **The hybrid works.** DL8.5 at depth 3 over gradient-learned itemsets has the highest test accuracy of all trees in E6 and E6b (89.2 %). That is a point above DL8.5 at depth 3 and level with DL8.5 at depth 4, which uses 13.2 internal nodes on average against at most 7 at depth 3. Its training accuracy equals depth-4 DL8.5's.
 2. **The gradient supplies better candidate tests than single items,** and DL8.5 supplies the optimal tree structure that the gradient pdt lacks. At depth 2 the hybrid beats the gradient pdt by 1.4 points.
 3. **At depth 2, mined 2–3-itemsets are as good or better** (88.2 % against 87.3–87.7 %), at the cost of a mining step and a 2,000-test candidate set; the gradient supplies 15–87 distinct tests per fold (median 50).
+
+### E6c — controls for the hybrid trees
+
+**Question.** E6b's hybrid (DL8.5 depth 3 over items + gradient itemsets G) is a point above DL8.5 over items. Does that gain need the *gradient* itemsets, or would any conjunctive candidates of the same number do?
+
+**Setup.** Same folds. Per fold, DL8.5 depth 3 (600 s) over the items plus: `grad` = G (itemsets of ≥ 2 items covering ≥ 1 training row; median 38.5 per fold, 10–79); `ig3-topG` / `ig10-topG` = the |G| mined 2–3-itemsets with the highest information gain at support ≥ 3 % / 10 %; `random-G` = |G| random itemsets with the sizes of G; `mined3-all` = all mined 2–3-itemsets at 10 %, top 2,000 (E6b's depth-2 control, now at depth 3); `items` = nothing added. Driver `relax/e6c_controls.py`, summary `summary/E6C.md`. (The random control first looped forever on audi, whose gradient itemsets reach 20+ items that a random itemset almost never covers; it now falls back to a random subset of a training row after 1,000 rejections, which the other 12 datasets never needed.)
+
+**Results** (mean test accuracy over 13 datasets; per dataset in `summary/E6C.md`):
+
+| extra node tests | test acc | train acc | literals in node tests | share of nodes testing an itemset |
+| --- | ---: | ---: | ---: | ---: |
+| none (items) | 88.14 | 92.5 | 6.4 | — |
+| random, same sizes as G | 88.20 | 92.8 | 9.9 | 12 % |
+| **gradient itemsets G** | **89.18** | **95.6** | 26.5 | 57 % |
+| top-gain mined, support 10 % | 89.70 | 94.0 | 10.2 | 35 % |
+| top-gain mined, support 3 % | **89.85** | 94.2 | 10.5 | 38 % |
+| all mined at 10 % (2,000) | 89.59 | 95.4 | 13.6 | 62 % |
+
+- Gradient against items: +1.04 points (fold-level Wilcoxon p = 0.011); against random itemsets: +0.98 (fold-level p = 0.001). Over the 13 dataset means neither is significant (p = 0.62 and 0.27).
+- Gradient against the same number of mined itemsets: −0.67 (3 %) and −0.52 (10 %) points, 6 wins and 6 losses each, p = 0.62 and 0.68.
+- The gradient is clearly ahead on krkp (98.4 against 94.6–95.2) and ahead or level on ttt, soyb and spli. It is clearly behind on lymp (78.3 against 87.2) and prtu (82.2 against 85.4–86.3).
+- `mined3-all` timed out on 87 of 130 folds, so its trees are the best found in 600 s.
+
+**Findings.**
+1. **The gain is real but not specific to the gradient.** Learned itemsets beat items alone and random itemsets, but a cheap top-gain miner at the same budget does as well. This matches the 4-dataset check in the positioning note.
+2. **Gradient itemsets overfit small data.** They give the highest training accuracy and the largest trees (26.5 literals against 10.5); the losses are on the small datasets lymp and prtu, the wins on large ones (krkp, spli). E6d tests minimum leaf support as a remedy.
+3. **The hybrid's case therefore rests on what mining cannot do** (many items, m-of-n tests) and on the guarantee; E6d runs those experiments.
 
 ### E5b and E5c — more baselines from the literature
 
