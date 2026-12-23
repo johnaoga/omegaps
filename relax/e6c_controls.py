@@ -81,13 +81,23 @@ def mine_ig(Xtr, ytr, min_frac=0.1, cap=2000, level_cap=20000):
     return [out[i] for i in idx]
 
 
-def random_like(Xtr, G, rng):
+def random_like(Xtr, G, rng, tries=1000):
+    """|G| random itemsets with the sizes of G, each covering >= 1 training row: uniform with rejection,
+    and, after `tries` rejections (long itemsets, e.g. 20+ items on audi, almost never cover a row), a
+    uniform subset of a random training row with at least s items, which covers that row."""
     out = []
+    lens = Xtr.sum(1)
     while len(out) < len(G):
         s = len(G[len(out)])
-        S = tuple(sorted(int(j) for j in rng.choice(Xtr.shape[1], s, replace=False)))
-        if Xtr[:, list(S)].all(1).any():
-            out.append(S)
+        for _ in range(tries):
+            S = tuple(sorted(int(j) for j in rng.choice(Xtr.shape[1], s, replace=False)))
+            if Xtr[:, list(S)].all(1).any():
+                break
+        else:
+            rows = np.flatnonzero(lens >= s)
+            r = int(rng.choice(rows))
+            S = tuple(sorted(int(j) for j in rng.choice(np.flatnonzero(Xtr[r]), s, replace=False)))
+        out.append(S)
     return out
 
 
