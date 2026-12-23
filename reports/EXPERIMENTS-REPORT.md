@@ -18,7 +18,7 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E9 | Scaling | 108 settings | Done (HiGHS: no result at N = 100k in 8 h) | Gradient time per epoch grows as N^0.54. 10⁶ rows train in 16–19 min. HiGHS cannot cope at N ≥ 30k |
 | E10 | Stability over seeds and folds | 5,200 | Done | Exact beats weighted threshold on test accuracy (cl 87.4 vs 86.7; rl 86.6 vs 86.5), with lower seed variance; neither difference is significant |
 | E4T | Why do α-gates beat DNFs in E4? | theory + 30 (n, m) searches | Done | A k-term DNF must disagree with a balanced m-of-n concept on at least (C(n,m) − k)/((n−m+1)2ⁿ) of inputs; the best 20-term DNF found is 7–17 % off at balanced m, close to E4's learned DNFs |
-| E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps cannot be used (see E5c) |
+| E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps produces no class rule with any setting and is left out (see E5c-R) |
 | E6b | DL8.5 over mined and gradient-learned itemsets | 13 × 10 folds × 5 methods | Done | DL8.5 depth 3 over gradient itemsets: 89.2 % test, above DL8.5 depth 3 (88.1) and level with DL8.5 depth 4 (89.1) |
 | E7b | Augmented Lagrangian and repair for min-size clustering | 117 settings × 5 seeds × 2 | Done | The repair step makes every setting feasible; the augmented Lagrangian itself adds nothing over the Lagrangian |
 | E9b | Train K > 5 patterns, prune to 5 | 7 N × 2 tasks × 3 K × 3 seeds | Done | K = 10 or 20 then pruning recovers all 5 planted terms in all 3 seeds on 27 of 28 settings (K = 5 directly: 3 of 14) |
@@ -632,12 +632,51 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 
 - **Checklist against one α-gate** (gradient, k = 1, same model class): 88.0 % against 87.0 %; the α-gate is better on 8 datasets and worse on 5. The checklist MIP is proved optimal on 33 of 125 folds within 10 minutes. On spli CBC finds no feasible checklist within the time limit on 5 of 10 folds; its spli accuracy is the mean of the other 5. (python-mip's progress callback crashed CBC on hepa, lymp, spli, hecl and vote; those folds were rerun with the progress log off.)
 - **Logic of Hypotheses.** A first run with negations enabled collapsed to a constant prediction (≈ 50 %) on krkp, mush, aust and spli; the authors' reported runs use no negations, and our binarisation already contains each item's complement. Without negations LoH reaches 84.8 % (5 terms) and 85.8 % (64 terms). It is close to the other learners on 12 datasets but stays at 59–60 % on spli (287 items), where per-dataset tuning, which we did not do, is probably needed. The negation runs are kept as `loh5-neg` / `loh64-neg`.
-- **RuleNaps cannot serve as a classifier here.** On the CP4IM data it never produced a rule containing the label item, with the authors' settings or with weaker regularisation, and also not on a sparse binarization (only items of support ≤ ½, which loses no information on any of the 13 datasets and lowers density from 18–50 % to 7–33 %). As a check of the code itself, we ran the authors' own pipeline on their own synthetic data (experiment 1, 200 planted rules, their tuned parameters): it recovered **0 of 200** rules, its largest weight staying at 0.036 against the extraction threshold of 0.2 (`relax/analysis/rulenaps_sanity.py`). The repository's `requirements.txt` is missing, so a library-version difference cannot be ruled out. RuleNaps is left out of E5.
+- **RuleNaps** is not in the table: it produced no usable rule (next subsection).
 
 **Findings.**
 1. **An α-gate learned by gradient matches the checklist MIP** on the checklist's own model class, in seconds instead of up to 10 minutes per fold.
 2. **DiBRL with 64 units is the most accurate method,** but its rule set is two orders of magnitude larger than RIPPER's or ours (2,199 literals). At 8 + 8 units (680 literals) it falls to 87.4 %, below our 5-term circuits. None of these differences is significant after correction.
 3. **The two differentiable DNF learners we could run (LoH, DiBRL-8) are 1–4 points below our 5-term circuits** at comparable or larger size; LoH with untuned hyperparameters fails on spli.
+
+
+### E5c-R — RuleNaps: what we tried, and why it is left out
+
+**What RuleNaps is.** RuleNaps (Paulus, Fischer and Vreeken, KDD 2026) is a differentiable miner of association rules X → Y: an autoencoder-style network whose sparse weights are read off as rules that summarise the data. It is **unsupervised**: there is no target and no loss on a class. To use it as a classifier we add the label as two items (y = 1, y = 0) and keep the rules whose consequent is a label item (class-association rules); a row gets the class of its most confident firing rule, the majority class if none fires (`rulenaps-car` in `e5_baselines.py`). This is our adaptation, not a use the authors propose.
+
+**What we ran** (authors' code, github s8lu/rulenaps, tag KDD = main e8f1d49):
+1. **All 13 CP4IM datasets, trained on the whole data**, dense (all items) and with a **sparse binarization** (only items of support ≤ ½; each dropped item is a function of the kept ones on all 13 datasets, so it loses no information, and the density falls from 18–50 % to 7–33 %). Three settings: the authors' experiment configuration (`experiments.py` BASE_PARAMETERS: loss v2, ψ = ½, decay 0.3/0.5, lr 10⁻³, 50 epochs), their tuned parameters for synthetic setting 1, and no regularisation at all (lr 10⁻², 50 epochs). Script `relax/analysis/rulenaps_cp4im.py`, table `summary/e5c_rulenaps.csv`.
+2. **Earlier probes** on hepa, vote, krkp, audi and mush: `main.py`'s defaults, ψ ∈ {½, 0.2, 0.05}, weaker decays (0.01–0.05), 20–200 epochs.
+3. **A planted test** (5,000 × 100, density 3 %, three planted rules plus a label rule {30, 31} → y).
+4. **The authors' own benchmark**: their experiment 1 data (1,000 × 1,000, 200 planted rules, confidence 1.0) with their tuned parameters (`relax/analysis/rulenaps_sanity.py`).
+5. **The full CV classifier** (inner 80/20 selection over three settings) on hepa and krkp fold 0.
+
+**Results.**
+
+| binarization | setting | datasets with ≥ 1 rule | rules (13 datasets) | rules mentioning the label | class rules (non-empty body → label) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| dense | authors' experiments | 0 | 0 | 0 | 0 |
+| dense | authors' tuned | 0 | 0 | 0 | 0 |
+| dense | no regularisation | 7 | 114 | 0 | 0 |
+| sparse | authors' experiments | 0 | 0 | 0 | 0 |
+| sparse | authors' tuned | 0 | 0 | 0 | 0 |
+| sparse | no regularisation | 4 | 9 | 1 | 0 |
+
+- With the authors' settings RuleNaps extracts **no rule at all on any dataset**, dense or sparse.
+- Without regularisation it finds rules on 7 datasets, but most are empty-body rules "∅ → frequent item" (20 of the 25 we inspected; on krkp 23 copies of the same one). The single rule that mentions the label (mush, sparse) is "∅ → y = 0", the class prior.
+- **The sparse binarization made it worse, not better:** 9 rules on 4 datasets against 114 on 7, and still no class rule.
+- The earlier probes (2.) gave the same picture: no rule with the label as consequent in any setting.
+- On the planted test (3.), the permissive settings returned 5–12 rules, mostly empty-body or one-item rules, with no planted rule among those we printed (the first 6 per run); the authors' settings returned none.
+- **On the authors' own benchmark (4.) it recovered 0 of the 200 planted rules**; its largest encoder weight stayed at 0.036 against the extraction threshold of 0.2.
+- As a classifier (5.) it therefore falls back to the majority class: 52.2 % test accuracy on krkp fold 0, where most other methods reach 90–99 %.
+
+**Caveat.** The repository has no `requirements.txt`, and we had to patch one NumPy-2 incompatibility in its data generator. A library-version difference (we used torch 2.16, NumPy 2.5, Python 3.12) could explain the failure on the authors' own benchmark, and we did not contact the authors. The conclusion about classification does not depend on this: even a working RuleNaps is an unsupervised summariser that is not trained to predict the class.
+
+**Decision.** RuleNaps is left out of E5 and of the significance tests.
+
+**Sentence for the paper** (related work or baselines):
+
+> We also considered RuleNaps (Paulus et al., 2026), a differentiable miner of association rules. It is unsupervised: it summarises the data with rules X → Y and has no notion of a target, so a classifier can only be assembled from the rules whose consequent happens to be the class. In our experiments the published implementation, run with the authors' settings on our 13 benchmarks, extracted no rule at all, with the dense or with a sparse binarization; without regularisation it produced only rules that do not involve the class; and on the authors' own synthetic benchmark it recovered none of the 200 planted rules in our environment. We therefore do not include it as a baseline.
 
 ### E10h — the hybrid relaxation on held-out data
 
@@ -684,7 +723,7 @@ All changes are on branch `experiments` of `omegaps`.
 - **Search:** `relax/omegaps_relax/search.py`: swap and permutation moves, `polish_plus`, iterated local search, model size.
 - **omegaps (Rust):** the greedy now starts α-gates at α = 1 (`GreedyConfig::soft_alpha_one`); regression test `test_greedy_soft_cl_leaves_trivial_model`. The full test suite passes (174 tests, `cargo test --release --features mip`).
 - **HPC:** `hpc/env.sh` now initialises the module system itself: jobs submitted from a non-login shell loaded the system libpython and crashed numpy with a bus error. `hpc/make_cutoff_tasks.py` adds Gurobi cutoff tests.
-- **Analysis:** `relax/analysis/summarize.py` (see below), `followups.py` (the follow-up sections), `stats.py` (significance tests, size against accuracy), `e4_theory.py` (E4T) and `rulenaps_sanity.py`.
+- **Analysis:** `relax/analysis/summarize.py` (see below), `followups.py` (the follow-up sections), `stats.py` (significance tests, size against accuracy), `e4_theory.py` (E4T), `rulenaps_sanity.py` and `rulenaps_cp4im.py` (E5c-R).
 
 ## Reproduce
 
