@@ -361,19 +361,38 @@ def bounds(R):
         ref = refs(R)
         lb["best_known"] = lb.tag.map(lambda t: min([v for v in (ref.get(t, {}).get("mip_best"), ref.get(t, {}).get("grad_e2"))
                                                      if v is not None] or [np.nan]))
-        lb["gap_closed"] = lb.lb_dec / lb.best_known.replace(0, np.nan)
-        cols = ["tag", "lb_dup", "lb_dec", "blocks_proved", "n_blocks", "best_known", "obj", "bound", "proved_optimal", "runtime"]
+        e3w = {t: jfile(os.path.join(R, "e3_grb", t, "warm.json")) or {} for t in lb.tag}
+        lb["e3grb_obj"] = lb.tag.map(lambda t: e3w[t].get("obj"))
+        lb["e3grb_bound"] = lb.tag.map(lambda t: e3w[t].get("bound"))
+        lb = lb.rename(columns={"model_loss": "warm_loss"})
+        for c_ in ("obj", "bound", "e3grb_obj", "e3grb_bound"):
+            lb[c_] = lb[c_].astype(float).round(1)
+        cols = ["tag", "lb_dup", "lb_dec", "blocks_proved", "n_blocks", "warm_loss", "obj", "bound",
+                "e3grb_obj", "e3grb_bound", "best_known", "proved_optimal", "runtime"]
         md("Decomposition bound (blocks of 40 similar rows, each solved to optimality or its bound kept), imposed as "
-           "objective >= LB on a MIP warm-started from the gradient model (5 min):")
+           "objective >= LB on a Gurobi MIP warm-started from the E3 gradient model (5 min). lb_dup: conflicting-duplicates "
+           "bound; warm_loss: training errors of the warm start; obj/bound: this run; e3grb_obj/e3grb_bound: the E3 "
+           "Gurobi warm run without the imposed bound (10 min); best_known: best of E2 gradient, HiGHS and Gurobi.")
         md(table(lb[[x for x in cols if x in lb]], floatfmt=".1f"))
-        md(f"LB > 0 on {int((lb.lb_dec > 0).sum())} of {len(lb)} circuits; the imposed bound let Gurobi prove optimality on "
-           f"{int(lb.proved_optimal.fillna(False).astype(bool).sum())}.")
+        po = lb.proved_optimal.fillna(False).astype(bool)
+        nz = lb.obj.fillna(0) > 0.5
+        md(f"LB > 0 on {int((lb.lb_dec > 0).sum())} of {len(lb)} circuits (above the duplicates bound on "
+           f"{int((lb.lb_dec > lb.lb_dup + 0.5).sum())}). Gurobi proved optimality on {int(po.sum())}, all with 0 errors "
+           f"({int((po & nz).sum())} with errors > 0), so the imposed bound proved no non-trivial optimum. Final bound "
+           f"higher than in the E3 run on {int((lb.bound > lb.e3grb_bound + 0.5).sum())}, lower on "
+           f"{int((lb.bound < lb.e3grb_bound - 0.5).sum())}.")
         save(lb.drop(columns=[x for x in ("trajectory", "block_values") if x in lb]), "bounds_lbdec.csv", R)
     cu = jl(os.path.join(R, "grb_bounds", "cutoff.jsonl"))
     if len(cu):
-        md(f"Cutoff test (is there a model with fewer errors than the best known?): proved none on "
-           f"{int(cu.proved_no_better.sum())}, found a better one on {int(cu.found_better.sum())}, undecided on "
-           f"{int(len(cu) - cu.proved_no_better.sum() - cu.found_better.sum())} of {len(cu)}.")
+        md("Cutoff test (cold Gurobi MIP, 20 min, objective cutoff = best known - 1, on the small-data circuits not "
+           "proved optimal with best known > 0; best known = min over E2 gradient, E13 ILS, HiGHS and Gurobi): "
+           f"proved no better model on {int(cu.proved_no_better.sum())}, found a better one on "
+           f"{int(cu.found_better.sum())}, undecided on {int(len(cu) - cu.proved_no_better.sum() - cu.found_better.sum())} "
+           f"of {len(cu)} (no feasible solution below the cutoff found on {int((cu.sol_count == 0).sum())}).")
+        fb = cu[cu.found_better.astype(bool)]
+        if len(fb):
+            md(table(fb[["tag", "best_known", "obj", "bound", "proved_optimal", "runtime"]], floatfmt=".1f"))
+        save(cu, "bounds_cutoff.csv", R)
 
 
 # ---------------------------------------------------------------------------- STATS

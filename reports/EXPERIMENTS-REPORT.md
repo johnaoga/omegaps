@@ -9,12 +9,12 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E0 | Are the closed forms exact, and does the evaluator match omegaps? | 360 models + brute force | Done | Largest error 5.8e-15; 360 of 360 models match `omegaps eval`; T1 rounding never ends above F(θ) in 1,950 runs |
 | E1 | How large is each relaxation's rounding gap? | 1,950 + 390 hybrid | Done | T1 rounding never ends above F(θ). Rounding the exact relaxation at 0.5 still loses on 12 of 390 runs, by up to 36 points. After polishing, exact and weighted-threshold are equally often best (23 of 39) |
 | E2 | How far is gradient + polish from the MIP? | 2,600 gradient runs, 65 HiGHS, 65 Gurobi | Done | Beats or ties HiGHS (1 h) on 38 of 65 circuits and Gurobi (20 min) on 28 of 65: wins on all large-data circuits, loses on small data. With ILS (E13) it beats or ties Gurobi on 64 of 65 |
-| E3 | Does a gradient warm start help the MIP? | 65 × (cold, warm, lb1, lb2) HiGHS, 65 Gurobi | Gurobi 52 of 65 | HiGHS warm better than cold on 32 of 65, worse on 8. Gurobi warm better than cold at the same 10 min on 29 of 52, worse on 10 |
+| E3 | Does a gradient warm start help the MIP? | 65 × (cold, warm, lb1, lb2) HiGHS, 65 Gurobi | Done | HiGHS warm better than cold on 32 of 65, worse on 8. Gurobi warm better than cold at the same 10 min on 33 of 65, worse on 12 |
 | E4 | When do m-of-n gates pay off? | 2,700 | Done | For 0.25 < m/n < 0.75 the α-gate is 8–10 test-error points better than the best DNF. At the extremes they tie |
 | E5 | Rule sets and lists against baselines | 1,170 baseline folds + 1,300 α-gate + 5,200 (E10) runs + 130 omegaps CV runs | Done | Gradient circuits 88.5–89.3 % mean test accuracy; RIPPER 90.5, BRS 90.0, CART-5 89.7, RL-Net 88.4, CORELS 86.9, DR-Net 86.6. No difference is significant after correction (see STATS) |
 | E6 | Itemset trees against DL8.5 and CART | 1,170 folds + omegaps CV | Done | Depth-2 itemset trees beat optimal depth-2 DL8.5 trees (train 90.3 vs 88.2, test 85.9 vs 84.7). DL8.5 on item pairs is better still (91.5 / 87.6) |
 | E7 | Exactly-one clustering with a minimum size | 117 settings × 5 seeds + 117 Gurobi | Done | The CP 2019 objective is degenerate; a minimum size fixes it. Gurobi proves optima on small data and is better there; the gradient wins only where Gurobi times out (krkp, mush, spli) |
-| E8 | Boolean matrix factorisation | 39 settings | Gurobi 35 of 39 | Gradient beats ASSO on 32 of 39 and omegaps greedy on 34 of 35, but ASSO + polish beats it on 24 of 39. Gurobi improves the better start on 22 of 35 |
+| E8 | Boolean matrix factorisation | 39 settings | Done (Gurobi on 35; the 4 largest skipped) | Gradient beats ASSO on 32 of 39 and omegaps greedy on 34 of 35, but ASSO + polish beats it on 24 of 39. Gurobi improves the better start on 22 of 35 |
 | E9 | Scaling | 108 settings | Done (HiGHS: no result at N = 100k in 8 h) | Gradient time per epoch grows as N^0.54. 10⁶ rows train in 16–19 min. HiGHS cannot cope at N ≥ 30k |
 | E10 | Stability over seeds and folds | 5,200 | Done | Exact beats weighted threshold on test accuracy (cl 87.4 vs 86.7; rl 86.6 vs 86.5), with lower seed variance; neither difference is significant |
 | E4T | Why do α-gates beat DNFs in E4? | theory + 30 (n, m) searches | Done | A k-term DNF must disagree with a balanced m-of-n concept on at least (C(n,m) − k)/((n−m+1)2ⁿ) of inputs; the best 20-term DNF found is 7–17 % off at balanced m, close to E4's learned DNFs |
@@ -27,12 +27,9 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E12 | Size against accuracy | 3 tasks × 5 k × 13 × 10 folds × 5 seeds | Done | Accuracy rises with k up to 5 (cl 81.8 → 88.3 %), then by about 1 point to k = 10. Only cl with k = 1 is on the accuracy/literals Pareto front |
 | E13 | Stronger local search (swaps, permutations, ILS) | 65 × 2 starts × 10 seeds | Done | 150 s of ILS beats or ties Gurobi (20 min) on 64 of 65 circuits, strictly better on 31; reaches 20 of Gurobi's 21 proved optima |
 | E14 | Why do α-gates help cl but not rl? | 13 × 2 tasks × 3 variants × 5 seeds × 10 folds | Done | Started from the itemset model, α-gates improve both train and test, for cl and rl; from scratch they use 3–4× more literals |
-| Bounds | Why the MIP bound is 0; certificates and an imposed lower bound | 65 + 50 + 31 Gurobi | Queued | The LP relaxation reaches 0 errors with every selection at ½; the only non-zero bounds are mostly the trivial duplicate-row bound |
+| Bounds | Why the MIP bound is 0; certificates and an imposed lower bound | 65 + 50 + 31 Gurobi | Done | The LP relaxation reaches 0 errors with every selection at ½; the only non-zero bounds are mostly the trivial duplicate-row bound. An imposed decomposition bound proves no new optimum; cutoff tests decide 1 of 31 (a 0-error model for hecl rl-soft) |
 
-**Still running** when this snapshot was taken:
-- The Gurobi queue (two workers; the WLS academic license allows two sessions): E3 warm at 52 of 65 and E8 at 35 of 39, then the bound experiments (65 local certificates, 50 imposed lower bounds, 31 cutoff tests).
-
-The progress table (`summary/progress.md`) lists runs found against runs planned for every component. Rerun the summary script once the queue ends.
+All runs are finished, including the Gurobi queue (two workers; the WLS academic license allows two sessions; 432 tasks, none failed). The progress table (`summary/progress.md`) lists runs found against runs planned for every component.
 
 ## Setup common to all experiments
 
@@ -150,7 +147,7 @@ Two-phase hybrid (weighted threshold, then exact), with the same seeds, against 
 - lb1: local branching within Hamming radius 20 of the model, 10 min;
 - lb2: warm start from lb1, 50 min.
 
-Gurobi compares a 10-minute warm run with the cold E2 run's incumbent at the same 10-minute mark (52 of 65 done).
+Gurobi compares a 10-minute warm run with the cold E2 run's incumbent at the same 10-minute mark (65 circuits).
 
 **Results (HiGHS, 65 circuits):**
 - Final error, warm against cold: better on **32**, equal on 25, worse on 8. Proved optimal: cold 19, warm 20.
@@ -159,17 +156,17 @@ Gurobi compares a 10-minute warm run with the cold E2 run's incumbent at the sam
 - Local branching then warm (lb2) against warm alone: better 9, equal 49, worse 7.
 - One crash: HiGHS's multi-threaded code aborted (`free(): invalid pointer`) on aust rl-soft, three times. A single-threaded run completed: 62 errors, not proved optimal.
 
-**Results (Gurobi, 52 of 65 circuits so far):**
-- At the same 10-minute mark, warm is better than cold on **29**, equal on 13 and worse on 10. Every cold run had an incumbent by then.
-- Warm after 10 minutes against cold after 20: better 19, equal 18, worse 15.
-- The primal integral over the first 10 minutes is lower with the warm start on 34 of 48.
+**Results (Gurobi, 65 circuits):**
+- At the same 10-minute mark, warm is better than cold on **33**, equal on 20 and worse on 12. Every cold run had an incumbent by then.
+- Warm after 10 minutes against cold after 20: better 20, equal 28, worse 17.
+- The primal integral over the first 10 minutes is lower with the warm start on 37 of 56.
 
 **Findings.**
 1. A warm start mostly helps by **giving HiGHS a good incumbent at time 0**: cold runs on krkp and spli, and on mush for cl, rl and pdt, never reach the gradient's quality in an hour.
 2. A warm start does not make HiGHS prove optimality more often (19 against 20 proofs).
 3. Local branching adds little.
 4. A warm start can also hurt: on 8 small instances cold HiGHS ends better, because the start steers the search.
-5. **Gurobi uses a warm start better than HiGHS.** Half its warm runs are ahead of the cold run at the same time, and a 10-minute warm run beats or ties a 20-minute cold run on 37 of 52.
+5. **Gurobi uses a warm start better than HiGHS.** Half its warm runs are ahead of the cold run at the same time, and a 10-minute warm run beats or ties a 20-minute cold run on 48 of 65.
 
 ## E4 — planted m-of-n concepts: α-gates against DNFs
 
@@ -450,10 +447,19 @@ These experiments answer the questions the first round left open. Their tables a
 - Gurobi's final bound is below 1 error on 47 of the 65 E2 circuits, and below 1 on 83 of the 117 E2 + E3 runs.
 - The non-zero bounds are on prtu (15–43), soyb (2–5) and spli (1), plus a few pdt circuits (hepa 1.1, lymp 1.3, vote 3.9). On prtu, soyb and spli most of them equal the trivial bound from identical rows with different labels: 15, 2 and 1 errors. Only prtu pdt (43) and soyb cl-soft (5) are proved optimal with a non-zero error.
 
-**Experiments (in the Gurobi queue; results in `summary/BOUNDS.md` once done):**
-1. **Local certificates.** Gurobi restricted to Hamming radius 5 and 20 around the E3 gradient model (5 min each, 65 circuits). "Optimal" means no better model exists within that radius.
-2. **An imposed lower bound.** A valid bound from decomposition: OPT ≥ Σ_b OPT(block b) over a partition of the rows, because a model's errors on the whole data are the sum of its errors on the blocks. Blocks of 40 rows, chained by nearest neighbour so that similar rows share a block, are solved exactly (30 s each). Their sum is added as the constraint "errors ≥ LB" to a warm-started MIP (5 min), for the 10 small datasets (50 circuits). This shows how much a valid bound helps Gurobi close the gap.
-3. **Cutoff tests.** A cold MIP with Cutoff = best known − 1 (20 min) for the 31 small-data circuits whose best known error (E2, E13) is non-zero and not proved optimal. "Infeasible" proves the best known model optimal.
+**Experiments** (full tables in `summary/BOUNDS.md`):
+1. **Local certificates.** Gurobi restricted to Hamming radius 5 and 20 around the E3 gradient model (one seed, 1-flip polish only; 5 min each, 65 circuits). "Certified" means no better model exists within that radius.
+2. **An imposed lower bound.** A valid bound from decomposition: OPT ≥ Σ_b OPT(block b) over a partition of the rows, because a model's errors on the whole data are the sum of its errors on the blocks. Blocks of 40 rows, chained by nearest neighbour so that similar rows share a block, are solved exactly (30 s each). Their sum is added as the constraint "errors ≥ LB" to a warm-started MIP (5 min), for the 10 small datasets (50 circuits).
+3. **Cutoff tests.** A cold MIP with Cutoff = best known − 1 (20 min) for the 31 small-data circuits whose best known error (E2, E13, HiGHS, Gurobi) is non-zero and not proved optimal. "Infeasible" would prove the best known model optimal.
+
+**Results.**
+- **Local certificates.** Within radius 5, Gurobi finds a better model on **42 of 65** circuits (median gain 2 errors; up to 64 on ttt cl, 156 → 92, and 23 on soyb pdt). It certifies 10; 9 of these models have 0 errors, the other is lymp pdt (16 errors, also the best any method found). Within radius 20: 42 improved, 9 certified, all with 0 errors. The rest time out (36 and 51). So the single-seed 1-flip model is rarely even 5-flip optimal, which agrees with E13: richer moves fix most of it.
+- **Imposed lower bound.** The decomposition bound is positive on 10 of 50 circuits, all on prtu and soyb, and beats the duplicate-row bound only on prtu pdt (17 against 15) and soyb pdt (8 against 2). The blocks themselves are easy (all proved on 48 of 50 circuits), but on the other datasets their optima are 0: every 40-row block is fitted perfectly. Imposed on the MIP, the bound proves no new optimum: the 16 proofs are all 0-error models, which need no bound. The final bound is higher than in the E3 run without it only on soyb pdt (8 against 2), and lower on prtu pdt and hepa pdt, where the 10-minute E3 run had branched further (it proved prtu pdt optimal at 43). Answer to the question: yes, a valid bound can be imposed, but the bounds that decomposition gives are far below the best models (e.g. prtu cl 15 against 34), so they do not close the gap.
+- **Cutoff tests.** On 30 of 31 circuits Gurobi finds no model below the cutoff in 20 minutes and cannot prove that none exists. The exception: hecl rl-soft, where the best known model had 1 error and Gurobi finds and proves a **0-error** model (821 s). So the best known errors are not proved optimal, but a cold 20-minute MIP cannot beat them either.
+
+**Findings.**
+1. **Proving optimality is out of reach at this size** except where the answer is 0 or the instance is tiny. The LP relaxation, row decomposition and cutoff tests all give bounds near the trivial one.
+2. **The MIP is a good local improver.** Restricted to a Hamming ball around the gradient model, it improves 42 of 65 models in 5 minutes; this is the same effect as Gurobi warm starts in E3 and E8.
 
 ### E11 — is the relaxation needed?
 
@@ -648,7 +654,7 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 1. **The theory holds numerically** (E0, E1). The exact relaxation is exact, and T1 rounding never raises the relaxed loss. The "no rounding gap" property belongs to T1 rounding: plain 0.5 thresholding of the exact relaxation can still lose badly.
 2. **Local search decides the final quality** (E1, E8, E11, E13). After the 1-flip polish, exact and weighted-threshold relaxations are close. With swap and permutation moves and iterated local search, the pipeline matches or beats a 20-minute Gurobi solve on 64 of 65 circuits in 150 s, and reaches 20 of Gurobi's 21 proved optima.
 3. **The relaxation gives the best start, but not an irreplaceable one** (E11). Per start it beats random and untrained models clearly, most of all on large data. With a strong local search, 100 cheap random restarts do as well at this data size. Its case rests on scale (E9: 10⁶ rows in under 20 minutes) and on T1's guarantee.
-4. **The method is strongest where MIP solvers fail: large data** (E2, E3, E7, E9). On mush, krkp and spli, and on synthetic data up to 10⁶ rows, it finds models that HiGHS and Gurobi cannot reach. MIP lower bounds are 0 or trivial almost everywhere, because the LP relaxation reaches 0 errors with half-selected variables (Bounds).
+4. **The method is strongest where MIP solvers fail: large data** (E2, E3, E7, E9). On mush, krkp and spli, and on synthetic data up to 10⁶ rows, it finds models that HiGHS and Gurobi cannot reach. MIP lower bounds are 0 or trivial almost everywhere, because the LP relaxation reaches 0 errors with half-selected variables; a row-decomposition bound and cutoff tests do not change this (Bounds).
 5. **m-of-n gates are worth having, and the gap to DNFs is a representation gap** (E4, E4T, E14). A k-term DNF provably cannot approximate a balanced m-of-n concept well, and the best 20-term DNF found is 7–17 % off where one α-gate is exact. On real data α-gates help both concept learning and rule lists when they start from the itemset model.
 6. **On held-out accuracy the gradient circuits are level with the established rule learners** (E5, E5b, E12, STATS): 88–89.6 % against RIPPER 90.5, BRS 90.0 and CART-5 89.7, with no significant difference after correction. One α-gate matches the checklist MIP on its own model class.
 7. **Hybrids with exact methods are the most promising direction** (E6b, E8, E9b). DL8.5 over gradient-learned itemsets gives the best trees (89.2 % at depth 3). Gurobi warm-started from the polished gradient or ASSO model gives the best factorisations. Training more patterns and pruning recovers planted models that a direct k = 5 run misses.
