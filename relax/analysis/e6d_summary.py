@@ -120,6 +120,11 @@ te = acc_table(["items-d3", "grad-d3", "mofn-d3", "grad-mofn-d3", "grad-mofn-d5-
                [("n_mofn", "m-of-n columns (mean)"), ("mofn_tests", "m-of-n tests per tree (mean)"), ("n_literals", "Literals (mean)")])
 compare(te, "grad-mofn-d3", "grad-d3")
 compare(te, "mofn-d3", "items-d3")
+if te is not None:
+    ig = ok[ok.config == "ig3-topG-d3"].pivot_table(index="dataset", values="test_acc") * 100
+    te = te.join(ig.rename(columns={"test_acc": "ig3-topG-d3"}))
+    compare(te, "grad-mofn-d3", "ig3-topG-d3")
+    compare(te, "mofn-d3", "ig3-topG-d3")
 x = ok[ok.config == "grad-mofn-d5-ub"]
 if len(x):
     f = x[x.found.fillna(False).astype(bool)]
@@ -145,6 +150,9 @@ if len(x):
                                 median_lattice=("lattice_size", "median"), test_acc=("test_acc", lambda v: 100 * v.mean()),
                                 removed_dup=("removed_duplicates", "mean"), redundant_tests=("redundant_tests", "sum")).reindex(cf).dropna(how="all")
     out.extend(["### 6-7. Circuit error as an upper bound; duplicate columns", "", md(t), ""])
+    to = x[x.timeout.fillna(False).astype(bool)].groupby(["config", "dataset"]).size()
+    if len(to):
+        out.append("- Timeouts (1,800 s): " + ", ".join(f"{c} {d} {n}" for (c, d), n in to.items()))
     for a, b in (("grad-d4-ub", "grad-d4"), ("grad-d5-ub", "grad-d5"), ("grad-d4-dedup", "grad-d4")):
         p = x[x.config.isin([a, b])].pivot_table(index=["dataset", "fold"], columns="config", values="fit_s")
         if a in p and b in p:
