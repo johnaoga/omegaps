@@ -21,6 +21,7 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps produces no class rule with any setting and is left out (see E5c-R) |
 | E6b | DL8.5 over mined and gradient-learned itemsets | 13 × 10 folds × 5 methods | Done | DL8.5 depth 3 over gradient itemsets: 89.2 % test, above DL8.5 depth 3 (88.1) and level with DL8.5 depth 4 (89.1) |
 | E6c | Controls for the hybrid trees: do they need the gradient itemsets? | 13 × 10 folds × 6 configs | Done | No: the same number of top-gain mined itemsets (support 3 %) gives 89.9 % against 89.2 % (p = 0.62). Gradient itemsets beat items alone and random itemsets of the same sizes (fold-level p = 0.011 and 0.001) |
+| E6d | Positioning experiments for the hybrid trees (FRINGE, MMRFS, guarantee, m-of-n tests, support, bounds) | 13 × 10 folds × 18 configs | Done | Items + gradient itemsets + learned m-of-n gates: 90.5 % at depth 3, the best tree (+1.4 over itemsets alone; +0.7 over top-gain mining, fold-level p = 0.048). Itemsets alone beat FRINGE but only match MMRFS (90.1 %). The guarantee holds wherever DL8.5 finishes, and is loose |
 | E7b | Augmented Lagrangian and repair for min-size clustering | 117 settings × 5 seeds × 2 | Done | The repair step makes every setting feasible; the augmented Lagrangian itself adds nothing over the Lagrangian |
 | E9b | Train K > 5 patterns, prune to 5 | 7 N × 2 tasks × 3 K × 3 seeds | Done | K = 10 or 20 then pruning recovers all 5 planted terms in all 3 seeds on 27 of 28 settings (K = 5 directly: 3 of 14) |
 | E10h | Hybrid relaxation on held-out data | 2,600 | Done | Hybrid = exact on test accuracy; better than weighted threshold for cl (+0.57, p = 0.004) |
@@ -637,6 +638,44 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 1. **The gain is real but not specific to the gradient.** Learned itemsets beat items alone and random itemsets, but a cheap top-gain miner at the same budget does as well. This matches the 4-dataset check in the positioning note.
 2. **Gradient itemsets overfit small data.** They give the highest training accuracy and the largest trees (26.5 literals against 10.5); the losses are on the small datasets lymp and prtu, the wins on large ones (krkp, spli). E6d tests minimum leaf support as a remedy.
 3. **The hybrid's case therefore rests on what mining cannot do** (many items, m-of-n tests) and on the guarantee; E6d runs those experiments.
+
+### E6d — positioning experiments for the hybrid trees
+
+**Question.** The experiments that the positioning note (FRINGE, Cheng et al., DL8, McTavish et al.) calls for: does the hybrid beat FRINGE and MMRFS at the same budget; does its training-error guarantee hold; do learned m-of-n gates help as tests; do minimum leaf support, circuit bounds or duplicate-column removal help?
+
+**Setup.** Same folds; G = the E6c gradient itemsets of each fold; DL8.5 depth 3 (600 s) unless stated, depths 4–5 at 1,800 s. Driver `relax/e6d_positioning.py`, summary `relax/analysis/e6d_summary.py` → `summary/E6D.md`, `summary/e6d_folds.csv`. Stage 1 retrains the k = 5 cl and rl circuits (itemset and α-gate, 5 seeds) to get their training errors and α-gates (spli needed a second run: 3.4 h per fold).
+- **FRINGE** (new feature = parent test ∧ grandparent test, with signs, for each positive leaf at depth ≥ 2, up to |G| features or 10 rounds): proposer DL8.5 depth 3 or fully grown CART, final tree DL8.5 depth 3; and the original, CART throughout.
+- **MMRFS** (Cheng et al. 2007): support from the information-gain bound with a target gain of half the best item's (clipped to 1–10 %), then relevance minus redundancy with coverage 3, cut at |G|.
+- **Guarantee:** depth 5 over items + G′ (G′ = G plus the circuits' own patterns) against the best k = 5 circuit's training errors.
+- **m-of-n gates:** each α-gate of the α-gate circuits becomes a column (count of its items ≥ α).
+- **Minimum leaf support** 5 and 10. **Upper bound** `max_error` = best circuit errors + 1 (pydl85 takes no lower bounds per subproblem). **Duplicate columns** (identical training cover) removed, and implied tests counted.
+
+**Results** (mean test accuracy over 13 datasets, depth 3):
+
+| node tests | test acc | train acc | literals |
+| --- | ---: | ---: | ---: |
+| items only | 88.1 | 92.5 | 6.4 |
+| + random itemsets (E6c) | 88.2 | 92.8 | 9.9 |
+| + FRINGE, CART proposer | 88.5 | 93.4 | 9.3 |
+| + FRINGE, DL8.5 proposer | 88.6 | 94.0 | 11.9 |
+| + gradient itemsets G | 89.2 | 95.6 | 26.5 |
+| + top-gain mined, 3 % (E6c) | 89.9 | 94.2 | 10.5 |
+| + learned m-of-n gates | 89.9 | 96.3 | 70.6 |
+| + MMRFS itemsets | 90.1 | 95.0 | 11.9 |
+| **+ G and m-of-n gates** | **90.5** | 96.9 | 61.1 |
+| FRINGE as published (CART, depth unbounded) | 89.6 | 99.6 | 58.5 |
+
+- G against FRINGE: +0.6 (DL8.5 proposer, fold-level p = 0.010) and +0.7 (CART proposer, p = 0.07). G against MMRFS: −0.9 (p = 0.73).
+- G + m-of-n gates against G: +1.4 (fold-level p = 0.009); against top-gain mining +0.7 (fold-level p = 0.048, dataset-level 0.57); against MMRFS +0.5 (fold-level p = 0.09). m-of-n gates fill 35 % of its nodes. Gains on ttt (69.7 items → 80.0 G → 87.3) and hepa (75.2 → 84.6); losses on lymp and prtu.
+- Depth: items + G gives 89.2 / 89.7 / 88.4 % at depth 3 / 4 / 5, items alone 88.1 / 89.2 / 87.6 %. spli times out at depth 4 and 5 on every fold (its depth-5 trees fall to 82–84 %), aust at depth 5.
+- **Guarantee:** at depth 5 the tree has no more training errors than the best circuit on 122 of 130 folds (mean 4.0 against 37.5 on the 12 datasets without spli; 57 % of trees at 0). The 8 exceptions are spli folds that timed out (440 against 269 errors). With the circuit's error as upper bound the solver returns no tree on those folds. Same for α-gate circuits with m-of-n columns: 120 of 130 found, all within the bound (spli: none found).
+- **Minimum leaf support** 1 / 5 / 10: 89.2 / 89.1 / 88.5 % for items + G, 88.1 / 88.7 / 88.8 % for items.
+- **Upper bound:** no speed-up (median time ratio 1.00 at depth 4 and 5). **Duplicate columns:** 10.8 removed per fold, explored lattice −5 % at depth 4, time unchanged (ratio 0.99). No learned tree contains a test implied by an ancestor (0 of 5,292 tests at depth 3–5).
+
+**Findings.**
+1. **The hybrid's distinct contribution is m-of-n tests.** With them it gives the best trees (90.5 % at depth 3, above items or itemsets at depth 4). With itemsets alone it beats FRINGE but is only level with MMRFS and top-gain mining.
+2. **The guarantee holds but is loose,** and it is about existence: a timed-out search can miss it unless the circuit's error is passed as a bound.
+3. **Neither minimum leaf support nor circuit bounds nor duplicate removal changes much** at depth ≤ 5 on these datasets. The m-of-n trees are large (61 literals), so a size penalty on the m-of-n tests is the next step.
 
 ### E5b and E5c — more baselines from the literature
 
