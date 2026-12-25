@@ -33,6 +33,14 @@ pub struct MipConfig {
     pub gap_tolerance: f64,
     /// Number of solver threads (None = HiGHS default).
     pub threads: Option<u32>,
+    /// Warm start: the Param NodeIds that are on. Every auxiliary variable of the model
+    /// is computed from them, so HiGHS receives a complete feasible solution.
+    pub warm_start: Option<Vec<usize>>,
+    /// Local branching (Fischetti & Lodi 2003): restrict the search to parameter vectors
+    /// within Hamming distance `r` of the warm start. Requires `warm_start`.
+    pub local_branching: Option<usize>,
+    /// Write HiGHS' log (incl. the primal/dual bound trajectory) to this file.
+    pub log_file: Option<String>,
 }
 
 impl Default for MipConfig {
@@ -41,6 +49,9 @@ impl Default for MipConfig {
             time_limit_secs: None,
             gap_tolerance: 1e-4,
             threads: None,
+            warm_start: None,
+            local_branching: None,
+            log_file: None,
         }
     }
 }
@@ -96,9 +107,27 @@ mod model {
         }
     }
 
+    /// How a variable's value follows from the others (used to build warm starts).
+    #[derive(Debug, Clone)]
+    pub enum Def {
+        /// A decision variable (a circuit parameter): its value is given.
+        Free,
+        /// y = AND of the literals.
+        And(Vec<Lit>),
+        /// y = (Σ terms − Σ alpha ≥ 0); `alpha` = (var, coef) terms + constant.
+        AtLeast {
+            terms: Vec<Lit>,
+            alpha: Vec<(usize, f64)>,
+            alpha_const: f64,
+        },
+        /// z = 1 iff the literal (the example is misclassified) is true.
+        Err(Lit),
+    }
+
     pub struct Model {
         pub problem: RowProblem,
         cols: Vec<Col>,
+        pub defs: Vec<Def>,
     }
 
     impl Model {
@@ -106,6 +135,7 @@ mod model {
             Self {
                 problem: RowProblem::new(),
                 cols: Vec::new(),
+                defs: Vec::new(),
             }
         }
 
@@ -116,12 +146,75 @@ mod model {
         pub fn binary(&mut self, cost: f64) -> usize {
             self.cols
                 .push(self.problem.add_integer_column(cost, 0.0..=1.0));
+            self.defs.push(Def::Free);
             self.cols.len() - 1
         }
 
         pub fn continuous(&mut self, cost: f64) -> usize {
             self.cols.push(self.problem.add_column(cost, 0.0..=1.0));
+            self.defs.push(Def::Free);
             self.cols.len() - 1
+        }
+
+        /// Value of every variable, given the values of the `Free` ones (in `given`).
+        pub fn evaluate(&self, given: &[Option<bool>]) -> Vec<f64> {
+            let mut val = vec![0.0f64; self.defs.len()];
+            let lit = |val: &[f64], l: &Lit| -> bool {
+                match *l {
+                    Lit::Const(b) => b,
+                    Lit::Var { var, neg } => (val[var] > 0.5) != neg,
+                }
+            };
+            for v in 0..self.defs.len() {
+                val[v] = match &self.defs[v] {
+                    Def::Free => {
+                        if given.get(v).copied().flatten().unwrap_or(false) {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    Def::And(ls) => {
+                        if ls.iter().all(|l| lit(&val, l)) {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    Def::AtLeast {
+                        terms,
+                        alpha,
+                        alpha_const,
+                    } => {
+                        let s = terms.iter().filter(|l| lit(&val, l)).count() as f64;
+                        let a: f64 =
+                            alpha.iter().map(|&(x, c)| c * val[x]).sum::<f64>() + alpha_const;
+                        if s - a >= -1e-9 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    Def::Err(l) => {
+                        if lit(&val, l) {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                };
+            }
+            val
+        }
+
+        /// Σ over `vars` of the Hamming distance to `center` ≤ r (local branching).
+        pub fn hamming_ball(&mut self, vars: &[(usize, bool)], r: usize) {
+            let mut lin = Lin::default();
+            for &(v, on) in vars {
+                let l = Lit::Var { var: v, neg: on };
+                lin.add(l, 1.0);
+            }
+            self.le(&lin, r as f64);
         }
 
         fn row(&mut self, lin: &Lin, lo: Option<f64>, hi: Option<f64>) {
@@ -164,8 +257,10 @@ mod model {
                 0 => Lit::Const(true),
                 1 => vars[0],
                 m => {
+                    let yv = self.binary(0.0);
+                    self.defs[yv] = Def::And(vars.clone());
                     let y = Lit::Var {
-                        var: self.binary(0.0),
+                        var: yv,
                         neg: false,
                     };
                     let mut sum = Lin::default();
@@ -190,8 +285,14 @@ mod model {
         pub fn at_least(&mut self, terms: &[Lit], alpha: &Lin, max_alpha: usize) -> Lit {
             let n = terms.len() as f64;
             let a = max_alpha as f64;
+            let yv = self.binary(0.0);
+            self.defs[yv] = Def::AtLeast {
+                terms: terms.to_vec(),
+                alpha: alpha.terms.iter().map(|(&v, &c)| (v, c)).collect(),
+                alpha_const: alpha.constant,
+            };
             let y = Lit::Var {
-                var: self.binary(0.0),
+                var: yv,
                 neg: false,
             };
             let mut diff = Lin::default();
@@ -335,24 +436,57 @@ pub fn solve_mip(
         let root = lit[circuit.root];
         let target = ts.targets().get(e);
         if !matches!(root, Lit::Const(_)) {
+            let zv = model.continuous(1.0);
             let z = Lit::Var {
-                var: model.continuous(1.0),
+                var: zv,
                 neg: false,
             };
             let wrong = if target { root.negate() } else { root };
+            model.defs[zv] = model::Def::Err(wrong);
             model.ge(Lin::default().add(z, 1.0).add(wrong, -1.0), 0.0);
         }
+    }
+
+    // Warm start / local branching over the circuit parameters.
+    let warm_values = config.warm_start.as_ref().map(|on| {
+        let on: std::collections::HashSet<usize> = on.iter().copied().collect();
+        let mut given = vec![None; model.n_vars()];
+        for p in circuit.param_node_ids() {
+            given[param_var[p]] = Some(on.contains(&p));
+        }
+        let center: Vec<(usize, bool)> = circuit
+            .param_node_ids()
+            .into_iter()
+            .map(|p| (param_var[p], on.contains(&p)))
+            .collect();
+        (model.evaluate(&given), center)
+    });
+    if let Some(r) = config.local_branching {
+        let Some((_, center)) = &warm_values else {
+            anyhow::bail!("local branching needs a warm start");
+        };
+        model.hamming_ball(center, r);
     }
 
     let n_vars = model.n_vars();
     let mut highs_model = model.problem.optimise(Sense::Minimise);
     highs_model.make_quiet();
+    if let Some(path) = &config.log_file {
+        highs_model.set_option("output_flag", true);
+        highs_model.set_option("log_to_console", false);
+        highs_model.set_option("log_file", path.as_bytes());
+    }
     if let Some(t) = config.time_limit_secs {
         highs_model.set_option("time_limit", t);
     }
     highs_model.set_option("mip_rel_gap", config.gap_tolerance);
     if let Some(threads) = config.threads {
         highs_model.set_option("threads", threads as i32);
+    }
+    if let Some((values, _)) = warm_values.as_ref().filter(|(v, _)| !v.is_empty()) {
+        highs_model
+            .try_set_solution(Some(values), None, None, None)
+            .map_err(|e| anyhow::anyhow!("HiGHS rejected the warm start: {:?} ({} values, {} vars)", e, values.len(), n_vars))?;
     }
     let solved = highs_model.solve();
     let status = solved.status();
@@ -484,6 +618,35 @@ mod tests {
             let c = boolean_matrix_factorization::build_circuit(5, 5, 2);
             let res = solve_mip(&c, &d2, &MipConfig::default()).unwrap();
             assert_eq!(res.error, 0);
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(48))]
+
+            /// A warm start inside a Hamming ball of radius 0 leaves exactly one feasible
+            /// parameter vector: the MIP must return it, with its true error. This checks
+            /// that `Model::evaluate` builds a complete, feasible solution.
+            #[test]
+            fn proptest_warm_start_radius_zero_returns_the_start(
+                seed in any::<u64>(),
+                m in 1usize..4,
+                gates in 1usize..6,
+                mask in any::<u64>(),
+                rows in proptest::collection::vec((proptest::collection::vec(any::<bool>(), 3), any::<bool>()), 1..8),
+            ) {
+                let c = random_circuit(seed, m, gates);
+                let db = Database {
+                    transactions: rows.iter()
+                        .map(|(items, label)| LabeledTransaction { items: items[..m].to_vec(), label: Some(*label) })
+                        .collect(),
+                };
+                let ps = c.param_node_ids();
+                let on: Vec<usize> = ps.iter().enumerate().filter(|(i, _)| mask >> (i % 64) & 1 == 1).map(|(_, &p)| p).collect();
+                let cfg = MipConfig { warm_start: Some(on.clone()), local_branching: Some(0), ..Default::default() };
+                let res = solve_mip(&c, &db, &cfg).unwrap();
+                let start = ParameterSet::from_ids(on.iter().copied());
+                prop_assert_eq!(res.error, compute_error(&c, &start, &db));
+            }
         }
 
         proptest! {

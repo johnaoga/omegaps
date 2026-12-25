@@ -97,6 +97,7 @@ impl Problem {
             ),
             or_root_optimisation: self.is_supervised(),
             time_limit: None,
+            soft_alpha_one: true,
         }
     }
 }
