@@ -98,10 +98,12 @@ def main():
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--nshards", type=int, default=1)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--datasets", help="comma list (default: the 13 CP4IM sets); X6 uses data/x6")
     a = ap.parse_args()
     torch.set_num_threads(1)
+    names = a.datasets.split(",") if a.datasets else CP4IM
     jobs = [dict(dataset=ds, task=t, seed=s, fold=f)
-            for ds, t, s, f in itertools.product(CP4IM, ["cl", "rl"], range(a.seeds), range(10))][a.shard::a.nshards]
+            for ds, t, s, f in itertools.product(names, ["cl", "rl"], range(a.seeds), range(10))][a.shard::a.nshards]
     done = set()
     if os.path.exists(a.out):
         for ln in open(a.out):

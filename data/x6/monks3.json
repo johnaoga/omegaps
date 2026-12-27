@@ -1,0 +1,29 @@
+{
+ "name": "monks3",
+ "openml": "monks-problems-3",
+ "version": 1,
+ "openml_id": 335,
+ "n": 554,
+ "m": 17,
+ "pos_rate": 0.51985559566787,
+ "features": 6,
+ "items": [
+  "attr1=1",
+  "attr1=2",
+  "attr1=3",
+  "attr2=2",
+  "attr2=3",
+  "attr2=1",
+  "attr3=1",
+  "attr3=2",
+  "attr4=3",
+  "attr4=1",
+  "attr4=2",
+  "attr5=1",
+  "attr5=2",
+  "attr5=4",
+  "attr5=3",
+  "attr6=2",
+  "attr6=1"
+ ]
+}

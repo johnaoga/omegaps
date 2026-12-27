@@ -134,6 +134,7 @@ def main():
     ap.add_argument("--depth", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=600)
     ap.add_argument("--only-fold", type=int)
+    ap.add_argument("--configs", help="comma subset of " + ",".join(CONFIGS) + " (X6: items,grad,ig3-topG)")
     a = ap.parse_args()
     torch.set_num_threads(1)
     X, y = D.load_dat(a.data)
@@ -149,10 +150,11 @@ def main():
             r = json.loads(line)
             saved[r["fold"]] = r
     folds = D.stratified_folds(y, 10, D.CV_SEED)
+    configs = a.configs.split(",") if a.configs else CONFIGS
     for i in range(10):
         if a.only_fold is not None and i != a.only_fold:
             continue
-        if all((i, c) in done for c in CONFIGS):
+        if all((i, c) in done for c in configs):
             continue
         Xtr, ytr, Xte, yte = D.train_test(X, y, folds, i)
         if i in saved:
@@ -168,12 +170,13 @@ def main():
                 fh.write(json.dumps(r) + "\n")
         g = len(G)
         rng = np.random.default_rng(1000 + i)
-        cand = {"items": [], "grad": G,
-                "ig3-topG": mine_ig(Xtr, ytr, min_frac=0.03, cap=g) if g else [],
-                "ig10-topG": mine_ig(Xtr, ytr, min_frac=0.10, cap=g) if g else [],
-                "random-G": random_like(Xtr, G, rng),
-                "mined3-all": mine_ig(Xtr, ytr, min_frac=0.10, cap=2000)}
-        for c in CONFIGS:
+        make = {"items": lambda: [], "grad": lambda: G,
+                "ig3-topG": lambda: mine_ig(Xtr, ytr, min_frac=0.03, cap=g) if g else [],
+                "ig10-topG": lambda: mine_ig(Xtr, ytr, min_frac=0.10, cap=g) if g else [],
+                "random-G": lambda: random_like(Xtr, G, rng),
+                "mined3-all": lambda: mine_ig(Xtr, ytr, min_frac=0.10, cap=2000)}
+        cand = {c: make[c]() for c in CONFIGS if c in configs}
+        for c in configs:
             if (i, c) in done:
                 continue
             row = dict(dataset=ds, fold=i, config=c, depth=a.depth, n_sets=len(cand[c]))

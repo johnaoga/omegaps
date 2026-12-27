@@ -1,0 +1,33 @@
+{
+ "name": "haberman",
+ "openml": "haberman",
+ "version": 1,
+ "openml_id": 43,
+ "n": 306,
+ "m": 21,
+ "pos_rate": 0.2647058823529412,
+ "features": 3,
+ "items": [
+  "Age_of_patient_at_time_of_operation in (-inf,42]",
+  "Age_of_patient_at_time_of_operation in (42,49]",
+  "Age_of_patient_at_time_of_operation in (49,55]",
+  "Age_of_patient_at_time_of_operation in (55,62]",
+  "Age_of_patient_at_time_of_operation in (62,inf]",
+  "Patients_year_of_operation=58",
+  "Patients_year_of_operation=64",
+  "Patients_year_of_operation=63",
+  "Patients_year_of_operation=65",
+  "Patients_year_of_operation=60",
+  "Patients_year_of_operation=66",
+  "Patients_year_of_operation=59",
+  "Patients_year_of_operation=61",
+  "Patients_year_of_operation=67",
+  "Patients_year_of_operation=62",
+  "Patients_year_of_operation=68",
+  "Patients_year_of_operation=69",
+  "Number_of_positive_axillary_nodes_detected in (-inf,0]",
+  "Number_of_positive_axillary_nodes_detected in (0,2]",
+  "Number_of_positive_axillary_nodes_detected in (2,7]",
+  "Number_of_positive_axillary_nodes_detected in (7,inf]"
+ ]
+}
