@@ -142,6 +142,21 @@ class ScoreLS:
 
     def perturb(self, w):
         w = w.copy()
+        if getattr(self, "kick", False) and self.rng.random() < 0.5:
+            # gate kick (memo F1): toggle 2-5 random items, keeping the rest of the score, or
+            # draw a wide random score
+            if self.rng.random() < 2 / 3 and (w > 0).any():
+                for i in self.rng.choice(self.m, size=min(self.m, int(self.rng.integers(2, 6))), replace=False):
+                    if w[i] > 0:
+                        w[i] = 0
+                    elif (w > 0).sum() < self.cap:
+                        w[i] = self.rng.integers(1, self.W + 1)
+            else:
+                w[:] = 0
+                s_ = int(self.rng.integers(1, max(2, min(self.cap, self.m // 2) + 1)))
+                idx = self.rng.choice(self.m, size=s_, replace=False)
+                w[idx] = self.rng.integers(1, self.W + 1, size=s_)
+            return w, self.best_alpha(w)[0]
         sel = np.flatnonzero(w > 0)
         if len(sel) and (len(sel) >= self.cap or self.rng.random() < 0.5):
             w[self.rng.choice(sel)] = 0

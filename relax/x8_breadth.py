@@ -51,6 +51,14 @@ CP4IM = ["audi", "aust", "hecl", "hepa", "krkp", "lymp", "mush", "prtu", "soyb",
 NUMERIC = ["pima", "ionosphere", "sonar", "breast-w", "wdbc", "spambase", "banknote", "blood", "phoneme",
            "qsar", "haberman", "climate", "kc1", "pc1"]
 BUDGET, SEEDS = 10.0, 3
+# F4 (--equal-time): every job first fits the gradient variant (fit + T1 rounding, T_fit seconds)
+# and sets T = max(SEEDS * BUDGET, T_fit + BUDGET); the gradient variant polishes until T and every
+# local-search method gets T in total (SEEDS restarts of T / SEEDS). score-ls-kick adds F1 gate kicks.
+EQUAL = False
+
+
+def equal_T(t_fit):
+    return max(SEEDS * BUDGET, t_fit + BUDGET)
 
 
 def jobs():
@@ -80,10 +88,6 @@ def part_cnf(j, X, y, Xtr, ytr, Xte, yte, tmp):
     for tag, (a, b) in dict(tr=(Xtr, ytr), te=(Xte, yte), ctr=(1 - Xtr, 1 - ytr), cte=(1 - Xte, 1 - yte)).items():
         p[tag] = os.path.join(tmp, tag + ".ombp")
         LS.write_ombp(p[tag], a, b)
-    for meth, (tr, te) in (("dnf-ls", ("tr", "te")), ("cnf-ls", ("ctr", "cte"))):
-        t0 = time.time()
-        r = best_rust(p[tr], p[te])
-        out.append(dict(method=meth, **rust_row(r, len(ytr), len(yte), time.time() - t0)))
     # gradient on the CNF relaxation
     t0 = time.time()
     m = X.shape[1]
@@ -101,28 +105,24 @@ def part_cnf(j, X, y, Xtr, ytr, Xte, yte, tmp):
     t1_err = T.discrete_loss(spec, w, Xc, yc)
     pred = BR.cnf_predict(w["A"], w["S"], Xtr)
     assert int((pred != ytr.astype(bool)).sum()) == t1_err
-    r = LS.run_ls(p["ctr"], "cl", k=5, moves="full", start=w, budget=BUDGET, seed=0, test_data=[p["cte"]])
+    t_fit = time.time() - t0
+    Tb = equal_T(t_fit) if EQUAL else None
+    r = LS.run_ls(p["ctr"], "cl", k=5, moves="full", start=w, budget=(Tb - t_fit) if EQUAL else BUDGET, seed=0,
+                  test_data=[p["cte"]])
     row = rust_row(r, len(ytr), len(yte), time.time() - t0)
-    row.update(method="cnf-grad", F_theta=F_cnf, F_round=f1, t1_err=t1_err, identity_gap=id_gap)
+    row.update(method="cnf-grad", F_theta=F_cnf, F_round=f1, t1_err=t1_err, identity_gap=id_gap, fit_s=t_fit,
+               T=Tb)
     out.append(row)
+    for meth, (tr, te) in (("dnf-ls", ("tr", "te")), ("cnf-ls", ("ctr", "cte"))):
+        t0 = time.time()
+        r = best_rust(p[tr], p[te], budget=Tb / SEEDS if EQUAL else BUDGET)
+        out.append(dict(method=meth, T=Tb, **rust_row(r, len(ytr), len(yte), time.time() - t0)))
     return out
 
 
 def part_score(j, X, y, Xtr, ytr, Xte, yte, tmp):
     from sklearn.linear_model import LogisticRegression
     out = []
-    for meth, W in (("score-ls", 3), ("gate-ls", 1)):
-        t0 = time.time()
-        best = None
-        for s in range(SEEDS):
-            L = BR.ScoreLS(Xtr, ytr, W=W, cap=10, A=30, rng=np.random.default_rng(s))
-            w, a, v, trace, it = L.run(*L.random_start(), BUDGET)
-            if best is None or v < best[2]:
-                best = (w, a, v, it)
-        w, a, v, it = best
-        out.append(dict(method=meth, train_err=v, test_err=BR.ScoreLS(Xte, yte, W=W).errors(w, a),
-                        literals=int((w > 0).sum()), points=int(w.sum()), alpha=a, iters=it, secs=time.time() - t0,
-                        weights={int(i): int(w[i]) for i in np.flatnonzero(w)}))
     # gradient
     t0 = time.time()
     keep = np.flatnonzero(Xtr.any(0) & ~Xtr.all(0))
@@ -136,11 +136,29 @@ def part_score(j, X, y, Xtr, ytr, Xte, yte, tmp):
     assert abs(L.obj(w, a) - f1) < 1e-6 * max(1, f1), (L.obj(w, a), f1)
     t1_err, t1_nnz = L.errors(w, a), int((w > 0).sum())
     L.lam = 0.0
-    w, a, v, trace, it = L.run(w, a, BUDGET)
+    t_fit = time.time() - t0
+    Tb = equal_T(t_fit) if EQUAL else None
+    w, a, v, trace, it = L.run(w, a, (Tb - t_fit) if EQUAL else BUDGET)
     out.append(dict(method="score-grad", train_err=v, test_err=BR.ScoreLS(Xte, yte, W=3).errors(w, a),
                     literals=int((w > 0).sum()), points=int(w.sum()), alpha=a, F_theta=F_theta, F_round=f1,
-                    t1_err=t1_err, t1_nnz=t1_nnz, fit_s=fit_s, iters=it, secs=time.time() - t0,
+                    t1_err=t1_err, t1_nnz=t1_nnz, fit_s=fit_s, iters=it, secs=time.time() - t0, T=Tb,
                     weights={int(i): int(w[i]) for i in np.flatnonzero(w)}))
+    variants = (("score-ls", 3, False), ("gate-ls", 1, False))
+    if EQUAL:
+        variants += (("score-ls-kick", 3, True), ("gate-ls-kick", 1, True))
+    for meth, W, kick in variants:
+        t0 = time.time()
+        best = None
+        for s in range(SEEDS):
+            L = BR.ScoreLS(Xtr, ytr, W=W, cap=10, A=30, rng=np.random.default_rng(s))
+            L.kick = kick
+            w, a, v, trace, it = L.run(*L.random_start(), Tb / SEEDS if EQUAL else BUDGET)
+            if best is None or v < best[2]:
+                best = (w, a, v, it)
+        w, a, v, it = best
+        out.append(dict(method=meth, train_err=v, test_err=BR.ScoreLS(Xte, yte, W=W).errors(w, a),
+                        literals=int((w > 0).sum()), points=int(w.sum()), alpha=a, iters=it, secs=time.time() - t0,
+                        T=Tb, weights={int(i): int(w[i]) for i in np.flatnonzero(w)}))
     # logistic baselines
     t0 = time.time()
     lr = LogisticRegression(penalty="l1", solver="liblinear", C=1.0, max_iter=2000).fit(Xtr, ytr)
@@ -200,17 +218,6 @@ def part_thresh(j, Xr, y, folds, tmp):
         return int(((idx > 0) & s[:, None]).sum())
 
     t0 = time.time()
-    best = None
-    for s in range(SEEDS):
-        L = BR.ThreshLS(Ztr, ytr, k=5, rng=np.random.default_rng(s))
-        idx, sw, v, trace, it = L.run(*L.random_start(), BUDGET)
-        if best is None or v < best[2]:
-            best = (idx, sw, v)
-    idx, sw, v = best
-    out.append(dict(method="thr-ls", train_err=v, test_err=L.errors(idx, sw, Zte, yte), literals=lits(idx, sw),
-                    secs=time.time() - t0, model=[[(int(f), int(c)) for f, c in enumerate(r) if c] for r in idx],
-                    S=sw.tolist()))
-    t0 = time.time()
     R = BR.ThreshRelax(Ztr, ytr, k=5)
     PI, S, F_theta = R.fit(j["fold"], Ztr, ytr)
     fit_s = time.time() - t0
@@ -218,17 +225,30 @@ def part_thresh(j, Xr, y, folds, tmp):
     L = BR.ThreshLS(Ztr, ytr, k=5, rng=np.random.default_rng(0))
     t1_err = L.errors(idx, sw)
     assert abs(t1_err - f1) < 1e-6 * max(1, f1), (t1_err, f1)
-    idx, sw, v, trace, it = L.run(idx, sw, BUDGET)
+    t_fit = time.time() - t0
+    Tb = equal_T(t_fit) if EQUAL else None
+    idx, sw, v, trace, it = L.run(idx, sw, (Tb - t_fit) if EQUAL else BUDGET)
     out.append(dict(method="thr-grad", train_err=v, test_err=L.errors(idx, sw, Zte, yte), literals=lits(idx, sw),
-                    F_theta=F_theta, F_round=f1, t1_err=t1_err, fit_s=fit_s, secs=time.time() - t0,
+                    F_theta=F_theta, F_round=f1, t1_err=t1_err, fit_s=fit_s, secs=time.time() - t0, T=Tb,
                     model=[[(int(f), int(c)) for f, c in enumerate(r) if c] for r in idx], S=sw.tolist()))
+    t0 = time.time()
+    best = None
+    for s in range(SEEDS):
+        L = BR.ThreshLS(Ztr, ytr, k=5, rng=np.random.default_rng(s))
+        idx, sw, v, trace, it = L.run(*L.random_start(), Tb / SEEDS if EQUAL else BUDGET)
+        if best is None or v < best[2]:
+            best = (idx, sw, v)
+    idx, sw, v = best
+    out.append(dict(method="thr-ls", train_err=v, test_err=L.errors(idx, sw, Zte, yte), literals=lits(idx, sw),
+                    secs=time.time() - t0, T=Tb, model=[[(int(f), int(c)) for f, c in enumerate(r) if c] for r in idx],
+                    S=sw.tolist()))
     # items
     t0 = time.time()
     p1, p2 = os.path.join(tmp, "tr.ombp"), os.path.join(tmp, "te.ombp")
     LS.write_ombp(p1, Xb[tr], ytr)
     LS.write_ombp(p2, Xb[te], yte)
-    r = best_rust(p1, p2)
-    out.append(dict(method="items-ls", **rust_row(r, len(ytr), len(yte), time.time() - t0)))
+    r = best_rust(p1, p2, budget=Tb / SEEDS if EQUAL else BUDGET)
+    out.append(dict(method="items-ls", T=Tb, **rust_row(r, len(ytr), len(yte), time.time() - t0)))
     for d in (3, 5):
         t0 = time.time()
         c = DecisionTreeClassifier(max_depth=d, random_state=0).fit(Rtr, ytr)
@@ -247,7 +267,10 @@ def main():
     ap.add_argument("--out", default="results/x8")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--cache-raw", action="store_true", help="fetch and cache the raw numeric sets, then exit")
+    ap.add_argument("--equal-time", action="store_true", help="F4: every method gets the gradient variant's time")
     a = ap.parse_args()
+    global EQUAL
+    EQUAL = a.equal_time
     J = jobs()
     if a.cache_raw:
         for d in NUMERIC:
