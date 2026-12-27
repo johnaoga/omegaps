@@ -73,8 +73,8 @@ def main():
         U = pd.read_csv(a.ub).set_index(["dataset", "K"]).ls_ub
         W["ls_ub"] = [U.get((r.dataset, r.K)) for r in W.itertuples()]
         W["best_known"] = W[["best_known", "ls_ub"]].min(axis=1)
-    if "lb_int_disagg" in W and "best_known" in W:
-        W["closed_gap_%"] = 100 * W["lb_int_disagg"] / W["best_known"].where(W["best_known"] > 0)
+    if "disagg_lb_int" in W and "best_known" in W:
+        W["closed_gap_%"] = 100 * W["disagg_lb_int"] / W["best_known"].where(W["best_known"] > 0)
     R.to_csv(os.path.join(a.out, "x9_bounds.csv"), index=False)
     md = ["# X9: a column-generation LP lower bound for K-term DNFs under 0-1 loss", "",
           "LP over all conjunctions (columns priced exactly by branch and bound), rows merged into duplicates; "
@@ -84,17 +84,17 @@ def main():
           "during the run, the LP value when column generation converged. lb_int = ⌈LB⌉ (errors are integers). "
           "The compact MIP's LP bound is 0 for every K ≥ 2 (Prop. 2).", "",
           table(W, ".1f"), ""]
-    lbc = [c for c in ("lb_int_agg", "lb_int_disagg") if c in W]
+    lbc = [c for c in ("agg_lb_int", "disagg_lb_int") if c in W]
     if "best_known" in W and lbc:
         bad = W[(W[lbc].max(axis=1) > W.best_known + 1e-9)]
         md += [f"Validity check (every bound ≤ the best model known at that K, from E13 / X2 at K = 5 and "
                f"2 × 10 s of local search at every K): {len(bad)} violations.", ""]
-    if "lb_int_disagg" in W:
+    if "disagg_lb_int" in W:
         k5 = W[W.K == 5]
-        pos = int((k5["lb_int_disagg"] > 0).sum())
+        pos = int((k5["disagg_lb_int"] > 0).sum())
         md += [f"K = 5: non-zero bound on {pos} of {len(k5)} datasets (disagg)."]
         if "gurobi_bound_k5" in W:
-            better = int((k5["lb_int_disagg"] > k5["gurobi_bound_k5"].fillna(0) + 1e-9).sum())
+            better = int((k5["disagg_lb_int"] > k5["gurobi_bound_k5"].fillna(0) + 1e-9).sum())
             md += [f"Above the best global Gurobi bound of E2/E3 (20-min and warm/cold runs) on {better} of {len(k5)}."]
         md += [""]
     open(os.path.join(a.out, "X9.md"), "w").write("\n".join(md))
