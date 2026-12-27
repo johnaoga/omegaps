@@ -161,8 +161,13 @@ def part_score(j, X, y, Xtr, ytr, Xte, yte, tmp):
     return out
 
 
-def load_raw(name):
-    from sklearn.datasets import fetch_openml
+def load_raw(name, cache_dir="data/x6raw"):
+    """Raw features and labels; cached as .npz (concurrent fetch_openml calls on a shared cache
+    delete each other's files). Fill the cache first: python relax/x8_breadth.py --cache-raw"""
+    cp = os.path.join(cache_dir, name + ".npz")
+    if os.path.exists(cp):
+        z = np.load(cp)
+        return z["X"], z["y"]
     from x6_data import DATASETS, fetch
     oname, ver, pos = DATASETS[name]
     b = fetch(oname, ver)
@@ -170,6 +175,9 @@ def load_raw(name):
     y = (pos(t) if callable(pos) else (t == pos)).to_numpy().astype(np.uint8)
     Xr = b.data.apply(lambda s: s.astype(float) if s.dtype.kind in "biuf" else s.cat.codes.astype(float)
                       if hasattr(s, "cat") else s.astype(float)).to_numpy(dtype=float)
+    os.makedirs(cache_dir, exist_ok=True)
+    np.savez(cp + ".tmp.npz", X=Xr, y=y)
+    os.replace(cp + ".tmp.npz", cp)
     return Xr, y
 
 
@@ -238,8 +246,14 @@ def main():
     ap.add_argument("--index", type=int, nargs="*")
     ap.add_argument("--out", default="results/x8")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--cache-raw", action="store_true", help="fetch and cache the raw numeric sets, then exit")
     a = ap.parse_args()
     J = jobs()
+    if a.cache_raw:
+        for d in NUMERIC:
+            Xr, y = load_raw(d)
+            print(d, Xr.shape, flush=True)
+        return
     if a.list:
         print(len(J))
         return
