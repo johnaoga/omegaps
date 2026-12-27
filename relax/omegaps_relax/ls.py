@@ -37,7 +37,7 @@ def model_json(w):
 
 
 def run_ls(data, task, k=5, depth=2, soft=False, moves="full", start="random", budget=60.0, seed=0,
-           target=None, lam=0.0, max_items=None, descent_only=False, noise=0.25, test_data=(), gate_kick=False,
+           target=None, lam=0.0, max_items=None, descent_only=False, noise=0.25, test_data=(), gate_kick=False, rk_noise=None,
            binary=BIN, timeout_pad=120.0):
     """Run omegaps-ls. `start` is "random", "prototype" or a model dict {"A", "S"/"L", "alpha"}."""
     tmpdir = tempfile.mkdtemp(prefix="ls_")
@@ -63,6 +63,8 @@ def run_ls(data, task, k=5, depth=2, soft=False, moves="full", start="random", b
             cmd.append("--descent-only")
         if gate_kick:
             cmd.append("--gate-kick")
+        if rk_noise is not None:  # (pg1, pg2, ps)
+            cmd += ["--pg1", str(rk_noise[0]), "--pg2", str(rk_noise[1]), "--ps", str(rk_noise[2])]
         for p in test_data:
             cmd += ["--test-data", str(p)]
         subprocess.run(cmd, check=True, timeout=budget + timeout_pad)

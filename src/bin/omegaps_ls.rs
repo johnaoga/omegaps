@@ -62,6 +62,13 @@ struct Args {
     /// Rückert-Kramer noise (pg1 = pg2 = ps)
     #[arg(long, default_value_t = 0.25)]
     noise: f64,
+    /// Rückert-Kramer noise settings one by one (override --noise)
+    #[arg(long)]
+    pg1: Option<f64>,
+    #[arg(long)]
+    pg2: Option<f64>,
+    #[arg(long)]
+    ps: Option<f64>,
     /// alpha-gate circuits: half of the ILS restarts keep the gate and toggle a few items
     #[arg(long)]
     gate_kick: bool,
@@ -212,16 +219,16 @@ fn main() -> Result<()> {
         seed: a.seed,
         target: a.target,
         descent_only: a.descent_only,
-        pg1: a.noise,
-        pg2: a.noise,
-        ps: a.noise,
+        pg1: a.pg1.unwrap_or(a.noise),
+        pg2: a.pg2.unwrap_or(a.noise),
+        ps: a.ps.unwrap_or(a.noise),
         gate_kick: a.gate_kick,
     };
     let r = run(&mut st, &cfg);
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,
-        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "lam": a.lam, "max_items": a.max_items,
+        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
         "n": d.n, "m": d.m, "load_s": load_s, "start_s": start_s,
         "start_obj": r.start_obj, "start_err": r.start_err,
         "first_obj": r.first_obj, "first_s": r.first_s + start_s,
