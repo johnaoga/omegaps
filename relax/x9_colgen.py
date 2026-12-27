@@ -116,8 +116,11 @@ def price(XP, XZ, mu, nu, K, time_limit, seen, top=20, min_gain=0.0):
                 continue  # j is in the closure: same cover, same subtree
             ub = float(mu[ncp].sum())
             th = thresh()
-            if ub <= max(th, best_all) + 1e-12:
-                pruned = max(pruned, min(ub, th)) if ub > best_all + 1e-12 else pruned
+            # Prune only against the threshold for *unseen* columns. (Pruning against best_all, the
+            # best gain of any column, is wrong for the disaggregated LP: columns already in the RMP
+            # can show a positive aggregated gain there, and unseen improving columns were cut off.)
+            if ub <= th + 1e-12:
+                pruned = max(pruned, ub)
                 continue
             g = ub - float(nu[ncz].sum())
             it = items + (j,)
