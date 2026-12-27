@@ -35,7 +35,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results/x8")
     ap.add_argument("--out", default="reports/summary")
+    ap.add_argument("--f4", action="store_true", help="F4: equal-time rerun (results/f4); gradient against local search")
     a = ap.parse_args()
+    name = "F4" if a.f4 else "X8"
+    if a.f4:
+        ORDER["score"] = ["score-ls", "score-ls-kick", "score-grad", "gate-ls", "gate-ls-kick", "lr-round", "lr"]
+        VS.update({"cnf": ("cnf-grad", ["cnf-ls"]), "score": ("score-grad", ["score-ls", "score-ls-kick"]),
+                   "thresh": ("thr-grad", ["thr-ls", "items-ls"])})
     rows = []
     for f in glob.glob(os.path.join(a.results, "jobs", "*.json")):
         d = json.load(open(f))
@@ -43,10 +49,20 @@ def main():
             r = {k: v for k, v in r.items() if k not in ("model", "weights", "S")}
             rows.append(dict(part=d["part"], dataset=d["dataset"], fold=d["fold"], **r))
     R = pd.DataFrame(rows)
-    R.to_csv(os.path.join(a.out, "x8_folds.csv"), index=False)
-    md = ["# X8: three more rows of Table 2, run end to end", "",
-          "10-fold CV (omegaps folds). Local search: best of 3 seeds × 10 s; gradient: exact relaxation, T1 rounding, "
-          "then 10 s of local search. Means over folds, then over datasets.", ""]
+    R.to_csv(os.path.join(a.out, f"{name.lower()}_folds.csv"), index=False)
+    if a.f4:
+        md = ["# F4: X8 at equal time", "",
+              "10-fold CV (omegaps folds). In every job the gradient variant is fitted first (exact relaxation + T1 "
+              "rounding, T_fit s); T = max(30 s, T_fit + 10 s). The gradient variant polishes by local search until T; "
+              "every local-search method gets T in total (3 restarts of T/3). *-kick: scoring-system local search with "
+              "F1-style gate kicks. Means over folds, then over datasets.", ""]
+        if "T" in R:
+            md += ["Median T per part (s): " + ", ".join(f"{p} {R[R.part == p]['T'].median():.1f}"
+                                                         for p in ("cnf", "score", "thresh") if (R.part == p).any()), ""]
+    else:
+        md = ["# X8: three more rows of Table 2, run end to end", "",
+              "10-fold CV (omegaps folds). Local search: best of 3 seeds × 10 s; gradient: exact relaxation, T1 "
+              "rounding, then 10 s of local search. Means over folds, then over datasets.", ""]
     for part in ("cnf", "score", "thresh"):
         S = R[R.part == part]
         if not len(S):
@@ -68,6 +84,9 @@ def main():
         if o in full:
             md += [f"{o} against the others (datasets; Wilcoxon + Holm; Bayesian signed-rank, ROPE 1 point):", "",
                    table(versus(full, o, [b for b in bs if b in full]), ".3f"), ""]
+        for kk, base in (("score-ls-kick", "score-ls"), ("gate-ls-kick", "gate-ls")):
+            if a.f4 and kk in full and base in full:
+                md += [f"{kk} against {base}:", "", table(versus(full, kk, [base]), ".3f"), ""]
         G = S[S.method.str.endswith("grad")]
         if len(G) and "F_theta" in G:
             ok = (G.F_round <= G.F_theta + 1e-6 * G.F_theta.abs().clip(lower=1)).mean()
@@ -75,7 +94,7 @@ def main():
             if "identity_gap" in G and G.identity_gap.notna().any():
                 msg += f"; largest |F_CNF(θ) − F_CL(θ; 1−X, 1−y)| = {G.identity_gap.max():.2e}"
             md += [msg + ".", ""]
-    open(os.path.join(a.out, "X8.md"), "w").write("\n".join(md))
+    open(os.path.join(a.out, f"{name}.md"), "w").write("\n".join(md))
     print("\n".join(md))
 
 

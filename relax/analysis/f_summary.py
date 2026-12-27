@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Summaries of the follow-up experiments F1-F3 (memo follow-up, Dec 2026). F4 is x8_summary.py --f4.
+
+  python relax/analysis/f_summary.py f1 --root /path/to/runs --out reports/summary
+  python relax/analysis/f_summary.py f2 --root ... --out ...
+  python relax/analysis/f_summary.py f3 --root ... --out ...
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from scipy.stats import binomtest  # noqa: E402
+
+from xstats import table  # noqa: E402
+
+
+def jl(pattern):
+    return pd.DataFrame([json.loads(ln) for f in sorted(glob.glob(pattern)) for ln in open(f) if ln.strip()])
+
+
+def sign(a, b):
+    """wins (a < b), ties, losses, two-sided sign-test p."""
+    w, l_ = int((a < b).sum()), int((a > b).sum())
+    t = int(len(a) - w - l_)
+    return w, t, l_, (binomtest(w, w + l_).pvalue if w + l_ else 1.0)
+
+
+def balanced(n, m):
+    return 0.25 < m / n <= 0.75
+
+
+# ----------------------------------------------------------------------------------------- F1
+def f1(a):
+    md = ["# F1: gate-kick restarts", "",
+          "Half of the ILS restarts on α-gate circuits keep the gate and toggle 2–5 items (2 times in 3) or draw a "
+          "wide random gate (`omegaps-ls --gate-kick`, commit ee00cd9). Everything else as in X5 / X2.", ""]
+    F = jl(os.path.join(a.root, "results/f1/x5/planted/*.jsonl"))
+    X5 = jl(os.path.join(a.root, "results/x5/planted/*.jsonl"))
+    X5 = X5[X5.learner == "alpha-k1"]
+    E4 = pd.read_csv(a.e4)
+    E4 = E4[E4.learner == "alpha-k1"]
+    rows = []
+    if len(F):
+        for name, D in (("F1 local search, gate kicks (3 × 20 s)", F), ("X5 local search (3 × 20 s)", X5),
+                        ("E4 gradient (15 restarts, ~150 s)", E4)):
+            D = D.copy()
+            D["bal"] = [balanced(n, m) for n, m in zip(D.n, D.m)]
+            for n in (6, 10, 14):
+                for bal in (True, False):
+                    S = D[(D.n == n) & (D.bal == bal)]
+                    rows.append(dict(method=name, n=n, concepts="balanced" if bal else "other",
+                                     recovered=int(S.recovered.sum()), runs=len(S),
+                                     test_error=S.test_error.mean()))
+        R = pd.DataFrame(rows)
+        piv = R.assign(cell=R.recovered.astype(str) + " / " + R.runs.astype(str)).pivot_table(
+            index=["n", "concepts"], columns="method", values="cell", aggfunc="first").reset_index()
+        md += ["## X5 α arm: planted gates recovered (all noise levels, 5 seeds)", "",
+               "balanced = 0.25 < m/n ≤ 0.75.", "", table(piv), ""]
+        te = R.pivot_table(index=["n", "concepts"], columns="method", values="test_error").reset_index()
+        md += ["Mean test error of the α-gate:", "", table(te, ".4f"), ""]
+        tot = R.groupby("method")[["recovered", "runs"]].sum()
+        md += ["Overall: " + "; ".join(f"{k} {int(v.recovered)} of {int(v.runs)}" for k, v in tot.iterrows()) + ".", ""]
+        # paired against X5 per (n, m, noise, seed)
+        key = ["n", "m", "noise", "seed"]
+        P = F.set_index(key)[["recovered", "test_error"]].join(X5.set_index(key)[["recovered", "test_error"]],
+                                                                rsuffix="_x5", how="inner")
+        w, t, l_, p = sign(P.test_error, P.test_error_x5)
+        md += [f"Paired with X5 on {len(P)} (n, m, noise, seed): lower test error {w}, equal {t}, higher {l_} "
+               f"(sign test p = {p:.2g}); recovered by F1 only {int((P.recovered & ~P.recovered_x5).sum())}, "
+               f"by X5 only {int((~P.recovered & P.recovered_x5).sum())}.", ""]
+        F.to_csv(os.path.join(a.out, "f1_x5.csv"), index=False)
+    # X2 gate circuits
+    G = jl(os.path.join(a.root, "results/f1/x2/jobs/*.jsonl"))
+    if len(G):
+        X2 = pd.read_csv(a.x2)
+        X2 = X2[X2.soft & X2.moves.isin(["flips", "swaps", "full"])]
+        key = ["dataset", "task", "start", "moves"]
+        mF = G.groupby(key).best_err.median().rename("F1")
+        mX = X2.groupby(key).best_err.median().rename("X2")
+        M = pd.concat([mF, mX], axis=1).dropna()
+        best = pd.concat([G.groupby(["dataset", "task"]).best_err.min(), X2.groupby(["dataset", "task"]).best_err.min()],
+                         axis=1).min(axis=1)
+        if a.e13 and os.path.exists(a.e13):
+            E = pd.read_csv(a.e13)
+            E = E[E.circuit.str.endswith("-soft")]
+            E["task"] = E.circuit.str.replace("-soft", "")
+            pb = E.set_index(["dataset", "task"])[["grad_ils", "random_ils", "mip_best", "gurobi"]].min(axis=1).round()
+            best = pd.concat([best, pb], axis=1).min(axis=1)
+        md += ["## X2 α circuits (26 circuits × 10 seeds × 4 starts × 3 move sets, 150 s)", "",
+               "Median best error over seeds, F1 (gate kicks) against X2 (same starts, moves, seeds, budget).", ""]
+        rows = []
+        for (st, mv), S in M.groupby(level=["start", "moves"]):
+            w, t, l_, p = sign(S.F1, S.X2)
+            bS = best.reindex(S.index.droplevel(["start", "moves"])).to_numpy()
+            rows.append(dict(start=st, moves=mv, circuits=len(S), F1_better=w, equal=t, F1_worse=l_, p_sign=p,
+                             gap_sum_F1=float((S.F1.to_numpy() - bS).sum()), gap_sum_X2=float((S.X2.to_numpy() - bS).sum()),
+                             at_best_F1=int((S.F1.to_numpy() <= bS).sum()), at_best_X2=int((S.X2.to_numpy() <= bS).sum())))
+        md += [table(pd.DataFrame(rows), ".3g"), "", "gap_sum: sum over circuits of (median − best known); at_best: "
+               "circuits whose median reaches the best known error (min over X2, F1, E13 ILS and Gurobi).", ""]
+        # starts under gate kicks: gradient against random
+        rows = []
+        for mv in ("flips", "swaps", "full"):
+            S = mF.xs(mv, level="moves").unstack("start")
+            for stt in ("prototype", "gradient", "wthresh"):
+                if stt in S and "random" in S:
+                    w, t, l_, p = sign(S[stt], S["random"])
+                    rows.append(dict(moves=mv, start=stt, vs="random", wins=w, ties=t, losses=l_, p_sign=p))
+        md += ["Starts against the random start under gate kicks (median over seeds, 26 circuits):", "",
+               table(pd.DataFrame(rows), ".3g"), ""]
+        bk = G.groupby(["dataset", "task"]).best_err.min().rename("F1 best")
+        old = X2.groupby(["dataset", "task"]).best_err.min().rename("X2 best")
+        full = G[(G.moves == "full") & (G.start == "random")].groupby(["dataset", "task"]).best_err.median().rename(
+            "F1 random+full median")
+        oldm = X2[(X2.moves == "full") & (X2.start == "random")].groupby(["dataset", "task"]).best_err.median().rename(
+            "X2 random+full median")
+        T = pd.concat([bk, old, best.rename("best known"), full, oldm], axis=1).reset_index()
+        T = T.dropna(subset=["F1 best", "F1 random+full median"])
+        T = T[(T["F1 best"] != T["X2 best"]) | (T["F1 random+full median"] != T["X2 random+full median"])]
+        md += ["Circuits where F1 changes the best or the median (random start, full moves):", "",
+               table(T, ".1f"), ""]
+        G.drop(columns=["trace", "model"], errors="ignore").to_csv(os.path.join(a.out, "f1_x2.csv"), index=False)
+    open(os.path.join(a.out, "F1.md"), "w").write("\n".join(md))
+    print("\n".join(md))
+
+
+# ----------------------------------------------------------------------------------------- F2
+def f2(a):
+    md = ["# F2: Rückert–Kramer on k-term DNF, tuned and with equal restarts", "",
+          "Concept learning only (CL = k-term DNF). RK's noise (pg1, pg2, ps) tuned per problem on {0.05, 0.1, 0.25, "
+          "0.5}³ with short runs on separate seeds / instances. Every method: best of 5 independent restarts from "
+          "random models with equal time per restart (real: 5 × 30 s; planted: 5 × 12 s, stopped at 0 errors).", ""]
+    tune = {}
+    for f in glob.glob(os.path.join(a.root, "results/f2/tune/*.json")):
+        d = json.load(open(f))
+        tune[d["problem"]] = d["best"]
+    md += ["Tuned (pg1, pg2, ps): " + ", ".join(f"{k} {tuple(v)}" for k, v in sorted(tune.items())), ""]
+    R = jl(os.path.join(a.root, "results/f2/real/*.jsonl"))
+    if len(R):
+        M = R.pivot_table(index="dataset", columns="method", values="best_err", aggfunc="median")
+        md += ["## CP4IM, k = 5 (median best training errors over 10 seeds)", "", table(M.reset_index(), ".1f"), ""]
+        rows = []
+        for o, b in (("ours-full", "rk-tuned"), ("ours-flips", "rk-tuned"), ("ours-full", "rk-0.25"),
+                     ("rk-tuned", "rk-0.25"), ("ours-full", "ours-flips")):
+            if o in M and b in M:
+                w, t, l_, p = sign(M[o], M[b])
+                rows.append(dict(ours=o, vs=b, datasets=len(M), wins=w, ties=t, losses=l_, p_sign=p))
+        md += [table(pd.DataFrame(rows), ".3g"), ""]
+        P = R.pivot_table(index=["dataset", "seed"], columns="method", values="best_err")
+        if {"ours-full", "rk-tuned"} <= set(P):
+            w, t, l_, p = sign(P["ours-full"], P["rk-tuned"])
+            md += [f"Per (dataset, seed): ours-full better {w}, equal {t}, worse {l_} (p = {p:.2g}).", ""]
+        R.to_csv(os.path.join(a.out, "f2_real.csv"), index=False)
+    P = jl(os.path.join(a.root, "results/f2/planted/*.jsonl"))
+    if len(P):
+        P["fam"] = "k" + P.k.astype(str) + " m" + P.m.astype(str) + " l" + P.l.astype(str)
+        S = P.pivot_table(index=["fam", "N"], columns="method", values="solved", aggfunc="mean")
+        md += ["## Planted k-term DNFs: fraction of instances solved (a consistent k-term DNF found)", "",
+               table((S * 100).round(0).reset_index(), ".0f"), ""]
+        Tm = P[P.solved].pivot_table(index=["fam", "N"], columns="method", values="t_hit", aggfunc="median")
+        md += ["Median seconds to the first consistent DNF (solved instances only):", "",
+               table(Tm.reset_index(), ".3g"), ""]
+        E = P.pivot_table(index=["fam", "N"], columns="method", values="best_err", aggfunc="median")
+        md += ["Median best training errors:", "", table(E.reset_index(), ".1f"), ""]
+        tot = P.groupby("method").solved.agg(["sum", "count"])
+        md += ["Solved overall: " + "; ".join(f"{k} {int(v['sum'])} of {int(v['count'])}" for k, v in tot.iterrows())
+               + ".", ""]
+        P.to_csv(os.path.join(a.out, "f2_planted.csv"), index=False)
+    open(os.path.join(a.out, "F2.md"), "w").write("\n".join(md))
+    print("\n".join(md))
+
+
+# ----------------------------------------------------------------------------------------- F3
+def f3(a):
+    md = ["# F3: getting out of the remaining traps", "",
+          "Random starts, all moves, original budgets (X1: B; X2: 150 s), gate kicks on α circuits. base = descent + "
+          "ILS; kick2 = two patterns per kick; restart = fresh random model after B/10 (X2: 10 s) without a new best; "
+          "subpolish = rounds of [ILS on 20,000 rows for B/30, then full-data ILS for B/15].", ""]
+    R = jl(os.path.join(a.root, "results/f3/jobs/*.jsonl"))
+    if not len(R):
+        print("no results")
+        return
+    X = R[R.kind == "x1"]
+    if len(X):
+        X = X.assign(cfg=X.data + " " + X.task.str.upper() + " k=" + X.k.astype(str))
+        g = X.groupby(["cfg", "variant"])
+        lo = X.groupby("cfg").err.min()
+        T = pd.DataFrame({"median": g.err.median(), "min": g.err.min(), "max": g.err.max(),
+                          "seeds_at_best": g.apply(lambda d: int((d.err <= lo[d.cfg.iloc[0]] + 1e-9).sum())),
+                          "test": g.test.mean()}).reset_index()
+        md += ["## X1 real-data traps (training error %, 10 seeds)", "", table(T, ".3f"), "",
+               "seeds_at_best: seeds reaching the lowest error of any variant on that configuration.", ""]
+        P = X.pivot_table(index=["cfg", "seed"], columns="variant", values="err")
+        rows = []
+        for v in P.columns:
+            if v != "base":
+                w, t, l_, p = sign(P[v], P["base"])
+                rows.append(dict(variant=v, vs="base", better=w, equal=t, worse=l_, p_sign=p,
+                                 mean_diff=float((P[v] - P["base"]).mean())))
+        md += ["Per (configuration, seed), against base:", "", table(pd.DataFrame(rows), ".3g"), ""]
+    Y = R[R.kind == "x2"]
+    if len(Y):
+        Y = Y.assign(cfg=Y.data + " " + Y.task.str.upper() + "-α")
+        lo = Y.groupby("cfg").best_err.min()
+        g = Y.groupby(["cfg", "variant"])
+        T = pd.DataFrame({"median": g.best_err.median(), "min": g.best_err.min(),
+                          "seeds_at_best": g.apply(lambda d: int((d.best_err <= lo[d.cfg.iloc[0]]).sum()))}).reset_index()
+        md += ["## X2 α-circuit traps (training errors, 10 seeds × 150 s)", "", table(T, ".1f"), ""]
+        P = Y.pivot_table(index=["cfg", "seed"], columns="variant", values="best_err")
+        rows = []
+        for v in P.columns:
+            if v != "base":
+                w, t, l_, p = sign(P[v], P["base"])
+                rows.append(dict(variant=v, vs="base", better=w, equal=t, worse=l_, p_sign=p))
+        md += ["Per (circuit, seed), against base:", "", table(pd.DataFrame(rows), ".3g"), ""]
+    R.drop(columns=["trace", "rounds"], errors="ignore").to_csv(os.path.join(a.out, "f3_runs.csv"), index=False)
+    open(os.path.join(a.out, "F3.md"), "w").write("\n".join(md))
+    print("\n".join(md))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("which", choices=["f1", "f2", "f3"])
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--e4", default="reports/summary/e4_planted.csv")
+    ap.add_argument("--x2", default="reports/summary/x2_runs.csv")
+    ap.add_argument("--e13", default="reports/summary/e13_ils.csv")
+    ap.add_argument("--out", default="reports/summary")
+    a = ap.parse_args()
+    {"f1": f1, "f2": f2, "f3": f3}[a.which](a)
+
+
+if __name__ == "__main__":
+    main()
