@@ -72,7 +72,7 @@ def main():
         if len(G) and "F_theta" in G:
             ok = (G.F_round <= G.F_theta + 1e-6 * G.F_theta.abs().clip(lower=1)).mean()
             msg = f"Checks: T1 rounding ended at or below F(θ) in {100 * ok:.1f}% of {len(G)} gradient runs"
-            if "identity_gap" in G:
+            if "identity_gap" in G and G.identity_gap.notna().any():
                 msg += f"; largest |F_CNF(θ) − F_CL(θ; 1−X, 1−y)| = {G.identity_gap.max():.2e}"
             md += [msg + ".", ""]
     open(os.path.join(a.out, "X8.md"), "w").write("\n".join(md))
