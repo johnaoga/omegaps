@@ -80,7 +80,7 @@ def main():
         E = pd.read_csv(a.e13)
         E["tag"] = E["dataset"] + "_" + E["circuit"].str.replace("-soft", "-α").str.replace("pdt2", "pdt")
         cols = [c for c in ["grad_ils", "random_ils", "mip_best", "gurobi"] if c in E]
-        E["prior_best"] = E[cols].min(axis=1)
+        E["prior_best"] = E[cols].min(axis=1).round()
         best = pd.concat([best, E.set_index("tag")["prior_best"]], axis=1)
         best["best"] = best[["x2_best", "prior_best"]].min(axis=1)
     else:

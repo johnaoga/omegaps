@@ -1,6 +1,6 @@
 # Gradient learning of pattern-set circuits without a rounding gap — experiment report
 
-Every experiment of the plan (E0–E10) was run again on the CECI clusters (lemaitre4 and manneback), whatever its earlier status. A second round of follow-up experiments (E4T, E5b–E14, bounds) answers the questions the first round left open; see [Follow-up experiments](#follow-up-experiments). This report gives each experiment's question, setup, results and findings. The numbers come from the tables in [`summary/`](summary/). Those tables are a snapshot made by `relax/analysis/summarize.py` and `relax/analysis/stats.py` on 22–23 Dec 2026 (see [Reproduce](#reproduce)).
+Every experiment of the plan (E0–E10) was run again on the CECI clusters (lemaitre4 and manneback), whatever its earlier status. A second round of follow-up experiments (E4T, E5b–E14, bounds) answers the questions the first round left open; see [Follow-up experiments](#follow-up-experiments). A third round (X1–X9, the memorandum of changes) is under [Memorandum experiments](#memorandum-experiments-x1x9). This report gives each experiment's question, setup, results and findings. The numbers come from the tables in [`summary/`](summary/). Those tables are a snapshot made by `relax/analysis/summarize.py` and `relax/analysis/stats.py` on 22–23 Dec 2026 (see [Reproduce](#reproduce)).
 
 ## Status
 
@@ -754,6 +754,84 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 **Finding.** The hybrid's training-error advantage (E1) does not carry over to test accuracy against the exact relaxation; both beat the weighted threshold for concept learning.
 
 ---
+
+## Memorandum experiments (X1–X9)
+
+These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Every run uses the new bit-parallel local search in Rust (`src/solvers/local_search.rs`, binary `omegaps-ls`). It has moves for CL, RL, PDT, CL-α and RL-α: flips, item swaps, α changes with item moves, rule and test permutations, iterated local search (ILS), and Rückert–Kramer moves. Every move's predicted change in error is checked against a recount in the unit test `deltas_are_exact`. As a cross-check, `relax/x0_ls_check.py` ran 468 local-search runs; their errors match the Python loss, `omegaps eval` and the JSON round trip on all 468. Sections are added here as each experiment finishes; the full tables are in `summary/X1.md` … `summary/X9.md`.
+
+| # | Question | Runs | Status | Main finding |
+| --- | --- | --- | --- | --- |
+| X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At equal CPU time, random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
+| X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. With the other starts, swaps beat flips on 16–19 circuits and lose on at most 1 (p ≤ 1.5e-4). Our moves beat Rückert–Kramer moves on 92 of 156 (circuit, start) pairs and never lose. X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
+
+### X1 — gradient against local search at scale (equal CPU time)
+
+**Question.** Does the gradient buy anything at scale, once a strong local search runs in the same code base, on one core, for the same CPU time?
+
+**Setup** (`relax/x1_scale.py`, `relax/x1_data.py`).
+- *Planted data.* The E9 generator: m = 50 independent items, a 5-term DNF, 5 % noise, N from 10³ to 10⁶. A new correlated generator: m = 100 items in 10 blocks (Gaussian copula, ρ = 0.6), a 5-term DNF of 4 items per term, N from 10⁴ to 10⁶.
+- *Real data.* Six OpenML sets with 8·10⁴ to 8·10⁵ training rows: census, diabetes, covtype, airlines, poker and higgs. They are binarised like CP4IM and split 80/20. k is 5 and 10.
+- *Tasks and seeds.* CL and RL, 10 seeds each.
+- *Budget B.* 60 s up to 10³ rows, 120 s up to 10⁴, 600 s up to 2·10⁵, 1,800 s above.
+- *Methods.*
+  - grad_full: the E9 pipeline (full-batch Adam, 1,000 epochs), rounding at ½, 1-flip descent, then B more seconds of ILS.
+  - grad_mb: mini-batch Adam for B/2, then descent and ILS until B.
+  - rand_ls: random start, then ILS with all moves for B.
+  - sub2k: ILS on 2,000 random rows, then the model is scored and descended on the full data.
+  - greedy: the omegaps greedy.
+- *Measures.* err@B is the best training error by CPU time B; the gradient's time counts.
+
+**Results** (`summary/X1.md`, `summary/x1_curves.png`).
+- *Final error.* At B every method except greedy ends at the same training error, within a few hundredths of a point. On planted data that is the planted error: 5.0 % independent, 5.0 % correlated.
+- *Paired over the 38 configurations.* rand_ls ties grad_full on 34, is better on 3 and worse on 1. Against grad_mb: 32 ties, 4 better, 2 worse.
+- *Time to the planted error.* rand_ls is far faster:
+
+  | data | task | rand_ls | grad_full |
+  | --- | --- | --- | --- |
+  | independent, 10⁵ rows | CL | 0.6 s | 47 s |
+  | independent, 10⁶ rows | CL | 2.0 s | 553 s |
+  | independent, 10⁶ rows | RL | 23 s | 772 s |
+  | correlated, 10⁶ rows | CL | 273 s | 990 s |
+  | correlated, 10⁶ rows | RL | 182 s | 1,249 s |
+
+  On correlated data at 10⁶ rows, the planted error is reached in 80–90 % of seeds by both methods.
+- *Real data, test error.* grad_full and rand_ls agree within 0.17 points everywhere (largest gap: higgs RL k = 10, in favour of rand_ls).
+- *Subsampling and greedy.* The subsample is worse than rand_ls on 22 of 36 configurations (Wilcoxon p = 7e-5), by up to 1.2 points (poker). Greedy is worse on all 38, by 10 points on average.
+- *Anytime curves.* Local search reaches the final level of the gradient pipeline 1–3 orders of magnitude earlier on every panel.
+
+**Finding.** Local search wins or ties. Scale does not argue for the gradient: the ½-rounded gradient model needs the same local search to finish, and gets there later. By the memorandum's decision rule, the scale story moves from the gradient to the local search. One choice differs from E9: X1 rounds the gradient at ½ and then descends, because T1 rounding at 10⁶ rows with k·m up to 1,790 parameters costs more than the budget.
+
+### X2 — starts × move sets on the 65 circuits
+
+**Question.** Does the start matter once stronger moves are used? Do older moves (Rückert & Kramer 2003) do as well?
+
+**Setup** (`relax/x2_moves.py`).
+- *Circuits.* The 65 circuits of E13 (k = 5, PDT depth 2), full data, 10 seeds, 150 s per run. The start's own CPU time counts against the 150 s.
+- *Starts.*
+  - random;
+  - prototype: items of a random positive row;
+  - gradient: exact relaxation, 1,000 epochs, T1 rounding;
+  - wthresh: weighted threshold, rounded at ½.
+- *Move sets.*
+  - flips;
+  - swaps: flips + item swaps;
+  - full: swaps + permutations;
+  - rk: Rückert–Kramer stochastic local search with noise 0.25, generalised to RL and PDT, on itemset circuits only.
+
+  Every move set except rk runs as descent followed by ILS.
+
+**Results** (`summary/X2.md`).
+- *Starts.* Against the random start, on the per-circuit median:
+  - prototype and weighted-threshold starts tie under every move set: 3–7 wins and 3–7 losses out of 65, sign tests p ≥ 0.34.
+  - The gradient start loses: 12 losses, 1 win with full moves (p = 0.003), and 12 losses, 3 wins with swaps (p = 0.035).
+
+  The losses are all on α circuits. There the gradient models start good (median start error 28 on CL-α, against 203 for random), but local search cannot leave them: summed median gap 383 against 17 on CL-α, 684 against 107 on RL-α.
+- *Moves.* For the random, prototype and weighted-threshold starts, swaps beat flips on 16–19 circuits and lose on at most 1 (p ≤ 1.5e-4); for the gradient start, 11 wins and 2 losses. Permutations add little over swaps (random start: 17 against 16 wins). Swap moves matter most on α circuits: the summed gap on CL-α falls from 99 to 17.
+- *Rückert–Kramer.* Over 156 (circuit, start) pairs, full moves beat RK on 92 and never lose (sign test p = 4e-28). The largest deficits are on rule lists: ttt RL 92 against 165–179, krkp RL 28 against 72–74.
+- *Anytime.* With full moves, 58–60 % of random or prototype runs are at the best known error after 1 s, and 78 % after 150 s.
+- *Best known errors.* X2 improves the best known error on 13 circuits, among them spli RL 114 → 105, krkp CL-α 45 → 23 and spli RL-α 71 → 38. It misses on 1: soyb CL-α, 6 against Gurobi's proved 5.
+
+**Finding.** The starts tie, so the start does not carry the method. The moves do: swaps are needed, and the older Rückert–Kramer moves are clearly worse. By the memorandum's rule, contribution 1 (the move set) stands and needs no new claim. A trained α-gate model is a poor place to start local search; a random start is better.
 
 ## Conclusions
 

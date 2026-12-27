@@ -48,8 +48,9 @@ def traj(d):
     return pts
 
 
-def best_at(pts, t):
-    v = [e for s, e in pts if s <= t]
+def best_at(pts, t, tol=0.01):
+    """Best error found by time t (1 % slack: a step that ends a hair past t still counts)."""
+    v = [e for s, e in pts if s <= t * (1 + tol)]
     return min(v) if v else np.nan
 
 
