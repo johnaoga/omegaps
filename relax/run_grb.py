@@ -76,9 +76,13 @@ def main():
     min_size = G.ceil_frac(a.min_frac, X.shape[0]) if a.min_frac else None
     warm = load_model(a.warm_start) if a.warm_start else None
     t0 = time.time()
+    import resource
+    ru0 = resource.getrusage(resource.RUSAGE_SELF)
     res = G.solve(spec, X, y, time_limit=a.time_limit, threads=a.threads, warm=warm,
                   log_file=a.log, min_size=min_size, hamming=a.hamming, lam=lam)
     res["wall_s"] = time.time() - t0
+    ru1 = resource.getrusage(resource.RUSAGE_SELF)
+    res["cpu_s"] = (ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)
     w = res.pop("w")
     n = X.size if a.task == "bmf" else X.shape[0]
     if w is not None:

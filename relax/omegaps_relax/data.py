@@ -13,6 +13,14 @@ def load_dat(path, has_labels: bool = True):
     Returns ``(X, y)`` with X an ``n x m`` uint8 array and y a length-n uint8 array
     (``None`` when ``has_labels`` is False).
     """
+    if str(path).endswith(".ombp"):  # packed format of omegaps_relax.ls.write_ombp
+        with open(path, "rb") as f:
+            assert f.read(4) == b"OMBP", path
+            n, m = (int(v) for v in np.frombuffer(f.read(16), dtype="<u8"))
+            buf = np.fromfile(f, dtype=np.uint8).reshape(n, m + 1)
+        if has_labels:
+            return buf[:, :-1].copy(), buf[:, -1].copy()
+        return buf.copy(), None
     rows = []
     with open(path) as f:
         for line in f:

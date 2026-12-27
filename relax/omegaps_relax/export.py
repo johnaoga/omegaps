@@ -53,6 +53,28 @@ def on_params(spec, w):
     return sorted(int(x) for x in on)
 
 
+def from_on_params(spec, on):
+    """Inverse of on_params for cl / rl / pdt (itemsets or alpha-gates): the model dict."""
+    on = set(int(x) for x in on)
+    items, alpha_ids, P = pattern_param_ids(spec)
+    k = spec.k
+    w = {"A": np.array([[int(items[t, j]) in on for j in range(spec.m)] for t in range(k)], dtype=np.int64)}
+    if spec.soft:
+        w["alpha"] = np.array([sum(int(a) in on for a in alpha_ids[t]) for t in range(k)], dtype=np.int64)
+    if spec.task == "cl":
+        w["S"] = np.array([(P + t) in on for t in range(k)], dtype=np.int64)
+    elif spec.task == "rl":
+        base = P + k + (k + 1)
+        w["L"] = np.array([(base + r) in on for r in range(k + 1)], dtype=np.int64)
+    elif spec.task == "pdt":
+        nl = 1 << spec.depth
+        base = P + k + nl
+        w["L"] = np.array([(base + leaf) in on for leaf in range(nl)], dtype=np.int64)
+    else:
+        raise ValueError(spec.task)
+    return w
+
+
 def write_model(path, spec, w, **meta):
     doc = {"on_params": on_params(spec, w), "task": spec.task, "k": spec.k, "soft": spec.soft}
     doc.update({k_: (v.tolist() if isinstance(v, np.ndarray) else v) for k_, v in meta.items()})
