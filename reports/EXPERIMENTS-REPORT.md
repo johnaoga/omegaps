@@ -765,6 +765,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. Swaps help on α circuits (13 wins, 13 ties of 26) and hardly elsewhere (3 of 39, p = 0.25). Plain flips beat Rückert–Kramer exactly as often as the full move set does (23 of 39 itemset circuits, no loss), so the win comes from best-improvement descent with restarts, not from swaps. On k-term DNF, their own problem, it is only 4 wins and 9 ties (p = 0.12; see F2). The α-gate results are revised by F1 (gate restarts). X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
 | X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items (87.7 vs 87.0 %) with 5.6 against 8.2 literals. At fixed k, local search adds only 0.3–1.4 points over the untuned E5 gradient models, and gates add no accuracy once k is tuned |
 | X5 | Representation or search? (E4 with local search) | 2,700 runs + 450 equal-time α-gate runs | Done | The representation gap stays: on balanced concepts the α-gate beats the best DNF by 1–7 points under local search too, and cube search confirms E4T. Local search learns better DNFs (n = 6 test error 0.25 % against 2.8 %), X5 recovered the planted wide α-gate less often than the gradient (0.37 against 0.53), but this was a restart flaw: with gate-kick restarts the memo's pilot recovers 140 of 140 balanced gates against the gradient's 121 (F1 reruns it) |
+| X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p = 2e-4) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
 | X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
 
@@ -908,6 +909,51 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 **Finding.** The representation finding of E4 holds under local search: threshold concepts need the α-gate. Local search is better for DNFs.
 
 *Correction (follow-up memo).* The gradient's advantage in recovering planted gates came from a flaw in the restarts, not from the landscape. With one gate, each ILS restart threw the whole gate away and drew 1 to 4 items, so a wide gate was never revisited. The memo's patch makes half of the restarts keep the gate and toggle 2–5 items, or draw a wide random gate. On the balanced cases (n = 10 and 14, noise 0 and 10 %, 5 seeds, 3 starts × 3 s), it recovers 140 of 140 planted gates, against 60 for X5's local search and 121 for E4's gradient. The patch is now merged as `--gate-kick` (commit ee00cd9), and F1 reruns the α arm at full budget.
+
+### X6 — statistical power: 37 datasets for E14 and the E6d trees
+
+**Question.** On 13 datasets, the gains from α-gates (E14) and from learned m-of-n tests in optimal trees (E6d) were not significant at the dataset level. Are they on 30 or more datasets?
+
+**Setup** (`relax/x6_data.py`, `hpc/x6_stage1.sbatch`, `hpc/x6_e14.sbatch`).
+- *Datasets.* 24 OpenML datasets binarised like CP4IM (`data/x6`):
+  - credit-g, pima, heart-statlog, ionosphere, sonar, breast-w, wdbc, spambase;
+  - monks 1–3, car, banknote, blood, ilpd, phoneme, kc1, pc1;
+  - qsar, spect, haberman, churn, balance, climate.
+
+  With the 13 CP4IM sets that makes 37.
+- *E14 arm.* α-gates against itemsets, CL and RL, k fixed as in E14, 5 seeds × 10 folds:
+  - hard: itemset terms;
+  - soft: α-gates trained from scratch;
+  - soft_from_hard: the itemset model turned into α-gates, then polished.
+- *E6d arm.* Optimal depth-3 trees (DL8.5) on 10 folds with five test pools:
+  - items;
+  - grad: items + gradient itemsets;
+  - ig3-topG: top-gain mined itemsets;
+  - mofn: items + learned m-of-n gates;
+  - grad-mofn: items + gradient itemsets + learned m-of-n gates.
+- *Tests.* Over datasets: Wilcoxon signed-rank, and the Bayesian signed-rank test with a ROPE of ±1 point.
+
+**Results** (`summary/X6.md`).
+
+| comparison | datasets | Δ acc. | W / T / L | p | P(better) | literals |
+| --- | --- | --- | --- | --- | --- | --- |
+| CL α-gates from itemsets vs itemsets | 37 | +1.48 | 24 / 6 / 7 | 2e-4 | 0.81 | 20.6 vs 15.9 |
+| CL α-gates from scratch vs itemsets | 37 | +1.92 | 22 / 2 / 13 | 0.014 | 0.99 | 60.4 vs 15.9 |
+| RL α-gates from itemsets vs itemsets | 37 | +1.59 | 26 / 3 / 8 | < 0.001 | 0.67 | 16.1 vs 11.5 |
+| RL α-gates from scratch vs itemsets | 37 | +1.83 | 23 / 1 / 13 | 0.030 | 0.99 | 38.3 vs 11.5 |
+| tree: items + gradient itemsets + m-of-n vs items | 37 | +3.47 | 26 / 3 / 8 | < 0.001 | 0.99 | 71.9 vs 6.2 |
+| tree: items + m-of-n vs items | 37 | +3.23 | 25 / 2 / 10 | 0.001 | 0.97 | 75.5 vs 6.2 |
+| tree: items + gradient itemsets vs items | 37 | +1.12 | 21 / 2 / 14 | 0.042 | 0.58 | 20.1 vs 6.2 |
+
+- *New datasets alone.* The 24 new datasets confirm every result: CL +1.66 (p = 0.001), RL +1.64 (p = 0.001), m-of-n trees +4.0 (p ≤ 0.002).
+- *Where the gains are.* The largest gains are on threshold-like concepts: monks2 (+7.8 CL, +21 to 26 points for m-of-n trees), balance (+5.5 / +6.9), spli (+5.0 / +12.3), sonar and car.
+- *Where α-gates lose.* Pima (−1.5 CL), ilpd (−0.7 RL), and a few CP4IM sets by up to 0.5 point.
+
+**Finding.** With 37 datasets, α-gates and m-of-n tests give significant dataset-level gains: +1.5 to 1.9 points for α-gate rules, and +3.2 to 3.5 points for depth-3 trees. The Bayesian test puts 0.67–0.99 of the mass on a gain larger than 1 point. Two caveats remain.
+1. E14 fixes k. X4 found no gain from gates on the 13 CP4IM sets once k and λ are tuned by inner CV.
+2. The m-of-n trees use about 12 times more literals than item trees (72–76 against 6), because each test is a gate over many items.
+
+The claim that can be made is "gates are significantly more accurate at a fixed number of patterns or a fixed depth", not "at equal size".
 
 ### X7 — MDL rule lists (Prop. 4 lifting) against greedy and branch and bound
 
