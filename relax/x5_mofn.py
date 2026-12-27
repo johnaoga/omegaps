@@ -66,6 +66,8 @@ def planted(a):
             LS.write_ombp(ptr, Xtr, ytr)
             LS.write_ombp(pte, Xte, yte)
             learners = [("alpha-k1", 1, True)] + [(f"dnf-k{k}", k, False) for k in (1, 2, 5, 10, 20)]
+            if a.alpha_only:
+                learners = learners[:1]
             for name, k, soft in learners:
                 if (seed, name) in done:
                     continue
@@ -126,6 +128,8 @@ def main():
     ap.add_argument("--restarts", type=int, default=3)
     ap.add_argument("--cube-budget", type=float, default=300.0)
     ap.add_argument("--out", default="results/x5")
+    ap.add_argument("--alpha-only", action="store_true",
+                    help="only the alpha-gate (equal-time rerun against E4: --restarts 15 --budget 10)")
     a = ap.parse_args()
     planted(a) if a.mode == "planted" else cube(a)
 
