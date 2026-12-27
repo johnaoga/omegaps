@@ -763,6 +763,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | --- | --- | --- | --- | --- |
 | X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At equal CPU time, random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
 | X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. With the other starts, swaps beat flips on 16–19 circuits and lose on at most 1 (p ≤ 1.5e-4). Our moves beat Rückert–Kramer moves on 92 of 156 (circuit, start) pairs and never lose. X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
+| X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items (87.7 vs 87.0 %) with 5.6 against 8.2 literals |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -832,6 +833,43 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Best known errors.* X2 improves the best known error on 13 circuits, among them spli RL 114 → 105, krkp CL-α 45 → 23 and spli RL-α 71 → 38. It misses on 1: soyb CL-α, 6 against Gurobi's proved 5.
 
 **Finding.** The starts tie, so the start does not carry the method. The moves do: swaps are needed, and the older Rückert–Kramer moves are clearly worse. By the memorandum's rule, contribution 1 (the move set) stands and needs no new claim. A trained α-gate model is a poor place to start local search; a random start is better.
+
+### X4 — does better optimisation generalise? (E5 rerun with local-search models)
+
+**Question.** The models found by local search fit the training data better. Do they also test better, once k and λ are chosen by inner CV? And does one α-gate do as well as the checklist MIP at the same size limit?
+
+**Setup** (`relax/x4_cv.py`).
+- *Folds.* The 13 CP4IM sets, on the omegaps 10-fold splits of E5, so every E5 baseline is paired fold by fold.
+- *Families.* CL, RL, PDT, CL-α and RL-α, each fitted by local search (all moves, random start, best of 3 seeds).
+- *Settings.*
+  - fixed: k = 5 (PDT depth 2), λ = 0.
+  - cv: (k or depth, λ) chosen by stratified 5-fold inner CV on the training fold, then refitted.
+- *gate10.* One α-gate with at most 10 items, set against E5's checklist MIP, which also has at most 10 items.
+- *Measures.* Test accuracy; literals as defined in E5.
+
+**Results** (`summary/X4.md`).
+
+| method | test acc. | literals | avg. rank |
+| --- | --- | --- | --- |
+| ls-rl-cv | 90.6 | 14.1 | 10.65 |
+| ls-cl-cv | 90.5 | 15.3 | 11.12 |
+| ls-cl-α-cv | 90.5 | 15.9 | 10.69 |
+| ls-rl-α-cv | 90.4 | 17.1 | **9.42** |
+| ls-pdt-cv | 89.2 | 10.6 | 11.65 |
+| RIPPER | 90.5 | 16.3 | 12.15 |
+| DiBRL, 32 + 32 units (E5c) | **91.1** | 2,199 | 9.50 |
+| BRS | 90.0 | 12.0 | 12.15 |
+| CART depth 5 | 89.7 | 77.5 | 12.27 |
+| gradient CL-α (E5) | 89.3 | – | 13.27 |
+| gradient RL (E5) | 89.1 | – | 12.73 |
+| omegaps MIP CL (E5) | 79.0 | – | 20.50 |
+
+- *Ranking.* Friedman over 13 datasets and 28 methods: χ² = 57.3, p = 6e-4, critical difference 12.0 ranks. ls-rl-α-cv has the best average rank (9.42), just ahead of DiBRL (9.50). All methods are within one critical difference of the best.
+- *Pairwise.* Against RIPPER, ls-rl-cv is practically equivalent: +0.09 points, Bayesian P(ROPE) = 0.94. Against E5's gradient models it is better by 1.3–2.1 points, but not significantly (P_better 0.37–0.71). Against the omegaps MIPs it gains 11.6–12.9 points (P_better ≥ 0.99; Holm p 0.06–0.46). No comparison survives Holm at 0.05 except ls-cl-cv against the greedy rule list (p_holm = 0.047).
+- *Inner CV against fixed.* Inner CV gains 0.5–1.6 points with every family and gives smaller models: RL 20.1 → 14.1 literals, CL-α 47.8 → 15.9, RL-α 57.3 → 17.1. No gain is significant on 13 datasets; for RL the gain is within the ROPE (P_rope 0.94).
+- *α-gate against the checklist.* At the same 10-item limit, the CV α-gate reaches 87.7 % with 5.6 literals; the checklist MIP reaches 87.0 % with 8.2. That is 7 wins, 2 ties and 4 losses, P_rope = 0.82, P_worse = 0.001.
+
+**Finding.** Better optimisation does generalise, but only up to the level of the best rule learners. With k and λ chosen by inner CV, local-search rule models match RIPPER, BRS and CART-5 with fewer literals than CART and about the same as RIPPER. They beat the E5 gradient models by 1–2 points and the omegaps MIPs by 12. They do not beat the best baseline; with 13 datasets no difference among the top methods is significant. The α-gate is as accurate as the checklist at the same size and uses about a third fewer literals.
 
 ## Conclusions
 
