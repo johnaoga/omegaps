@@ -768,6 +768,8 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
 | X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
+| F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
+| F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -1011,6 +1013,69 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 - *Gradient against local search.* In all three rows the gradient variant (relaxation + T1 + 10 s local search) is 0.4–0.6 points better than local search alone, within the ROPE (P_rope 0.92–0.96).
 
 **Finding.** The breadth claim is backed by three rows of Table 2 that run end to end. Each new model class works with its exact relaxation and T1 rounding, and each is at least as accurate as its natural baseline.
+
+## Follow-up experiments F1–F4 (second memo)
+
+The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
+
+### F1 — gate-kick restarts
+
+**Question.** X5 showed the gradient recovering wide planted α-gates more often than local search. The memo traced this to the restarts. Does fixing them remove the gradient's last advantage, at full budget?
+
+**Setup.** `omegaps-ls --gate-kick` (commit ee00cd9), from the memo's patch. On α-gate circuits, half of the ILS kicks keep the gate and toggle 2–5 items (2 times in 3), or draw a wide random gate with a random α; the item cap is respected. Two reruns:
+- the α arm of X5: 90 configurations × 5 seeds, 3 × 20 s, `results/f1/x5`;
+- the 26 α circuits of X2: 4 starts × 3 move sets × 10 seeds × 150 s, 3,120 runs, `results/f1/x2`.
+
+**Results** (`summary/F1.md`).
+
+| planted gates recovered | n = 6 | n = 10 | n = 14 | all |
+| --- | --- | --- | --- | --- |
+| F1 local search, gate kicks (3 × 20 s) | 90 / 90 | 118 / 150 | 141 / 210 | **349 / 450** |
+| E4 gradient (15 restarts, ~150 s) | 54 / 90 | 84 / 150 | 99 / 210 | 237 / 450 |
+| X5 local search (3 × 20 s) | 80 / 90 | 56 / 150 | 30 / 210 | 166 / 450 |
+
+- *Balanced concepts* (¼ < m/n ≤ ¾): F1 recovers all 225, against 208 for the gradient and 124 for X5. Its mean test error on balanced concepts sits at the label-noise level: 0.0, 5.0 and 9.4 % at noise 0, 5 and 10 %, against 0.4, 5.5 and 9.9 % for the gradient and 3.0, 8.4 and 12.2 % for X5.
+- *Paired with X5:* lower test error on 190 of 450 runs, higher on 71 (p = 1e-13). No gate is recovered by X5 alone.
+- *X2 α circuits, median over seeds against X2:* gate kicks win on 8–13 of the 26 circuits in every (start, move set) cell and lose on at most 2 (sign tests p ≤ 0.04).
+- *New best errors.*
+
+  | circuit | X2 best | F1 best |
+  | --- | --- | --- |
+  | spli CL-α | 96 | 56 |
+  | spli RL-α | 38 | 23 |
+  | aust CL-α | 14 | 6 |
+  | aust RL-α | 11 | 5 |
+  | soyb CL-α | 6 | 5 (Gurobi's proved optimum, the one circuit X2 missed) |
+
+- *Starts.* The gradient start is still worse than a random start on α circuits: 11 losses and no win with full moves (p = 0.001). Prototype and weighted-threshold starts tie.
+
+**Finding.** The gradient's one remaining win came from the restart flaw. With gate kicks, local search recovers more planted gates than the gradient at a fraction of the time, and improves the best known error on 5 of the 26 real α circuits. The claim "the gradient is needed for final quality" is contradicted everywhere we can test it.
+
+### F3 — getting out of the remaining traps
+
+**Question.** Some seeds still stop on a poor plateau: poker RL k = 5 at 47.56 % (X1), ttt RL-α at 89 errors against 13 (X2). Do wider kicks, stagnation restarts or subsample-then-polish rounds get out?
+
+**Setup** (`relax/f3_traps.py`). Two new options: `--kick-size r` (perturb r patterns per kick) and `--restart-after s` (a fresh random model after s seconds without a new best). Variants, at the original budgets:
+- base;
+- kick2;
+- restart (after B/10; 10 s on X2);
+- kick2+rs;
+- subpolish: rounds of [ILS on 20,000 random rows for B/30, then full-data ILS for B/15]. X1 only.
+
+Problems:
+- six X1 configurations whose seeds disagreed (poker, covtype, higgs and census rule lists), 10 seeds;
+- the 9 X2 α circuits whose median missed the best, 10 seeds, with gate kicks.
+
+**Results** (`summary/F3.md`).
+- *X1, per (configuration, seed) against base:* subpolish is better on 35, equal on 12 and worse on 13 (p = 0.002, −0.50 points on average). kick2+rs is 32 / 13 / 15 (p = 0.019), restart 28 / 18 / 14 (p = 0.044), and kick2 alone 25 / 20 / 15 (p = 0.15).
+  - poker RL k = 5: base leaves every seed at 45.65–47.56 %; kick2 brings 9 of 10 seeds to 45.52 %.
+  - poker RL k = 10: the median falls from 45.25 % to 43.37 % with subpolish.
+  - Test errors follow (poker k = 5: 47.1 → 45.6 %).
+- *X2 α circuits:* there is no universal winner.
+  - ttt RL-α is solved by diversification: 13 errors on 10 of 10 seeds with kick2+rs and 9 of 10 with restart, against 4 of 10 for base.
+  - The same variants hurt on spli and aust: kick2+rs is worse than base on 41 (circuit, seed) pairs and better on 16 (p = 0.001).
+
+**Finding.** On large data, the plateaus of X1 are escaped by more diversification, best by subsample-then-polish rounds, which also give the best test error. On the small α circuits, diversification helps only where the landscape has a deep trap (ttt); elsewhere the default intensification is better. A portfolio is the practical answer: alternate kick sizes, or run seeds with different settings.
 
 ## Conclusions
 

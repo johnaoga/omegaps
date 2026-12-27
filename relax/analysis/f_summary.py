@@ -190,11 +190,10 @@ def f3(a):
     X = R[R.kind == "x1"]
     if len(X):
         X = X.assign(cfg=X.data + " " + X.task.str.upper() + " k=" + X.k.astype(str))
+        X = X.assign(at_best=X.err <= X.groupby("cfg").err.transform("min") + 1e-9)
         g = X.groupby(["cfg", "variant"])
-        lo = X.groupby("cfg").err.min()
         T = pd.DataFrame({"median": g.err.median(), "min": g.err.min(), "max": g.err.max(),
-                          "seeds_at_best": g.apply(lambda d: int((d.err <= lo[d.cfg.iloc[0]] + 1e-9).sum())),
-                          "test": g.test.mean()}).reset_index()
+                          "seeds_at_best": g.at_best.sum(), "test": g.test.mean()}).reset_index()
         md += ["## X1 real-data traps (training error %, 10 seeds)", "", table(T, ".3f"), "",
                "seeds_at_best: seeds reaching the lowest error of any variant on that configuration.", ""]
         P = X.pivot_table(index=["cfg", "seed"], columns="variant", values="err")
@@ -208,10 +207,10 @@ def f3(a):
     Y = R[R.kind == "x2"]
     if len(Y):
         Y = Y.assign(cfg=Y.data + " " + Y.task.str.upper() + "-α")
-        lo = Y.groupby("cfg").best_err.min()
+        Y = Y.assign(at_best=Y.best_err <= Y.groupby("cfg").best_err.transform("min"))
         g = Y.groupby(["cfg", "variant"])
         T = pd.DataFrame({"median": g.best_err.median(), "min": g.best_err.min(),
-                          "seeds_at_best": g.apply(lambda d: int((d.best_err <= lo[d.cfg.iloc[0]]).sum()))}).reset_index()
+                          "seeds_at_best": g.at_best.sum()}).reset_index()
         md += ["## X2 α-circuit traps (training errors, 10 seeds × 150 s)", "", table(T, ".1f"), ""]
         P = Y.pivot_table(index=["cfg", "seed"], columns="variant", values="best_err")
         rows = []
