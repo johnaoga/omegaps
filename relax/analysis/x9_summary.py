@@ -29,6 +29,8 @@ def main():
     ap.add_argument("--e3", default="reports/summary/e3_warm_start.csv")
     ap.add_argument("--x2", default="reports/summary/x2_runs.csv")
     ap.add_argument("--x4", default="results/x4")
+    ap.add_argument("--ub", default="reports/summary/x9_ls_ub.csv",
+                    help="local-search upper bounds at every K (validity check: LB <= UB)")
     ap.add_argument("--out", default="reports/summary")
     a = ap.parse_args()
     rows = []
@@ -67,6 +69,10 @@ def main():
                 if pd.notna(v):
                     gb[r.dataset] = max(gb.get(r.dataset, 0.0), float(v))
     W["gurobi_bound_k5"] = [gb.get(r.dataset) if r.K == 5 else None for r in W.itertuples()]
+    if os.path.exists(a.ub):
+        U = pd.read_csv(a.ub).set_index(["dataset", "K"]).ls_ub
+        W["ls_ub"] = [U.get((r.dataset, r.K)) for r in W.itertuples()]
+        W["best_known"] = W[["best_known", "ls_ub"]].min(axis=1)
     if "lb_int_disagg" in W and "best_known" in W:
         W["closed_gap_%"] = 100 * W["lb_int_disagg"] / W["best_known"].where(W["best_known"] > 0)
     R.to_csv(os.path.join(a.out, "x9_bounds.csv"), index=False)
@@ -78,6 +84,11 @@ def main():
           "during the run, the LP value when column generation converged. lb_int = ⌈LB⌉ (errors are integers). "
           "The compact MIP's LP bound is 0 for every K ≥ 2 (Prop. 2).", "",
           table(W, ".1f"), ""]
+    lbc = [c for c in ("lb_int_agg", "lb_int_disagg") if c in W]
+    if "best_known" in W and lbc:
+        bad = W[(W[lbc].max(axis=1) > W.best_known + 1e-9)]
+        md += [f"Validity check (every bound ≤ the best model known at that K, from E13 / X2 at K = 5 and "
+               f"2 × 10 s of local search at every K): {len(bad)} violations.", ""]
     if "lb_int_disagg" in W:
         k5 = W[W.K == 5]
         pos = int((k5["lb_int_disagg"] > 0).sum())
