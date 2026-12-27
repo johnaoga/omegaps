@@ -861,8 +861,37 @@ impl<'a> State<'a> {
         self.refresh();
     }
 
-    fn perturb(&mut self, rng: &mut Rng) {
+    fn perturb(&mut self, rng: &mut Rng, gate_kick: bool) {
         let t = rng.below(self.sp.k);
+        if gate_kick && self.sp.soft && rng.below(2) == 0 {
+            // Gate kick (memo F1): half of the restarts keep the gate and toggle 2-5 random
+            // items (2 times in 3), or draw a wide random gate with a random alpha.
+            let m = self.d.m;
+            let cap = self.sp.max_items.min(m).max(1);
+            if rng.below(3) != 0 && !self.mo.items[t].is_empty() {
+                for _ in 0..2 + rng.below(4) {
+                    let j = rng.below(m);
+                    if let Some(p) = self.mo.items[t].iter().position(|&i| i == j) {
+                        self.mo.items[t].remove(p);
+                    } else if self.mo.items[t].len() < cap {
+                        self.mo.items[t].push(j);
+                    }
+                }
+                let n = self.mo.items[t].len().max(1);
+                self.mo.alpha[t] = self.mo.alpha[t].clamp(1, n);
+            } else {
+                let s = 1 + rng.below((m / 2).max(1).min(cap));
+                let mut v: Vec<usize> = (0..m).collect();
+                rng.shuffle(&mut v);
+                v.truncate(s);
+                self.mo.items[t] = v;
+                self.mo.alpha[t] = 1 + rng.below(s);
+            }
+            self.mo.items[t].sort_unstable();
+            self.recompute_pattern(t);
+            self.refresh();
+            return;
+        }
         if rng.below(4) != 0 {
             self.proto_pattern(t, rng);
         } else {
@@ -1086,6 +1115,8 @@ pub struct LsConfig {
     pub pg1: f64,
     pub pg2: f64,
     pub ps: f64,
+    /// alpha-gate circuits: keep-the-gate restarts (memo F1)
+    pub gate_kick: bool,
 }
 
 pub struct LsResult {
@@ -1166,7 +1197,7 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
         while Instant::now() < deadline && !hit(best.1) {
             iters += 1;
             let saved = st.mo.clone();
-            st.perturb(&mut rng);
+            st.perturb(&mut rng, cfg.gate_kick);
             let finished = st.descend(cfg.moves, &mut rng, Some(deadline));
             if st.obj <= cur + EPS {
                 cur = st.obj;
@@ -1364,6 +1395,7 @@ mod tests {
                                 pg1: 0.25,
                                 pg2: 0.25,
                                 ps: 0.25,
+                                gate_kick: seed % 2 == 1,
                             };
                             let r = run(&mut st, &cfg);
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));

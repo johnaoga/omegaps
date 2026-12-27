@@ -62,6 +62,9 @@ struct Args {
     /// Rückert-Kramer noise (pg1 = pg2 = ps)
     #[arg(long, default_value_t = 0.25)]
     noise: f64,
+    /// alpha-gate circuits: half of the ILS restarts keep the gate and toggle a few items
+    #[arg(long)]
+    gate_kick: bool,
     /// also report the errors of the best model on this data (same format)
     #[arg(long)]
     test_data: Vec<PathBuf>,
@@ -212,12 +215,13 @@ fn main() -> Result<()> {
         pg1: a.noise,
         pg2: a.noise,
         ps: a.noise,
+        gate_kick: a.gate_kick,
     };
     let r = run(&mut st, &cfg);
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,
-        "seed": a.seed, "budget": a.budget, "lam": a.lam, "max_items": a.max_items,
+        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "lam": a.lam, "max_items": a.max_items,
         "n": d.n, "m": d.m, "load_s": load_s, "start_s": start_s,
         "start_obj": r.start_obj, "start_err": r.start_err,
         "first_obj": r.first_obj, "first_s": r.first_s + start_s,
