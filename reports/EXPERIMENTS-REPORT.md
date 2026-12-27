@@ -885,7 +885,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Cube search.* For the noise-free disagreement δ, local search for the best 20-term DNF on the full cube (best of 5 × 300 s), against E4T's search and its lower bound.
 
 **Results** (`summary/X5.md`).
-- *The representation gap stays.* On balanced concepts (¼ < m/n ≤ ¾), the α-gate fitted by local search beats the best learned DNF by 1.0 point at n = 6, 7.0 at n = 10 and 6.3 at n = 14. E4's gradient gaps were 3.2, 10.0 and 10.7 points. On the full cube, local search for the best 20-term DNF finds the same δ as E4T on 25 of 30 (n, m), and lower δ on 5 (n = 14, m = 3–9, by up to 0.008). So E4T's "no 20-term DNF is close" is not a search artefact.
+- *The representation gap stays.* On balanced concepts (¼ < m/n ≤ ¾), the α-gate fitted by local search beats the best learned DNF by 1.0 point at n = 6, 7.0 at n = 10 and 6.3 at n = 14. E4's gradient gaps were 3.2, 10.0 and 10.7 points. On the full cube, local search for the best 20-term DNF finds the same δ as E4T on 14 of 30 (n, m), a lower δ on 9 (by at most 0.008; n = 14, m = 2–9, and n = 10, m = 2) and a higher δ on 7 (extreme m). The gap to the lower bound stays: at n = 14, m = 7, the best DNF found has δ = 0.164 against a bound of 0.026. So E4T's "no 20-term DNF is close" is not a search artefact.
 - *Learning DNFs.* Local search learns better DNFs than E4's gradient where an exact one exists. At n = 6 the mean test error falls from 2.8 % to 0.25 %.
 - *Recovering the planted α-gate.* Here the gradient does better.
 
@@ -895,7 +895,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
   | 10 | 0.36–0.40 | 0.52–0.58 |
   | 14 | 0.11–0.19 | 0.46–0.49 |
 
-  The equal-time rerun (15 × 10 s) recovers exactly the same planted gates as 3 × 20 s, cell by cell (overall 0.369 against E4's 0.527), so time is not the issue. On balanced n = 14 concepts, local search leaves a test error of 1.4–10 % where the gradient α-gate is exact.
+  The equal-time rerun (15 × 10 s) recovers exactly the same planted gates as 3 × 20 s, cell by cell (overall 0.369 against E4's 0.527), so time is not the issue. On balanced n = 14 concepts, the local-search α-gate is off the target by δ = 1.4–10 % (noise-free), where the gradient α-gate is exact on 5 of 7 m.
 
 **Finding.** The representation finding of E4 holds under local search: threshold concepts need the α-gate. On the search side the answer is mixed. Local search is better for DNFs, but for one wide α-gate (many items, one threshold) the relaxation finds the planted gate more often: single-item moves see a flat landscape when α and many items must change together. This is the one place in X1–X9 where the gradient beats local search, and the paper can say so.
 
