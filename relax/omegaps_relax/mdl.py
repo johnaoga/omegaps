@@ -286,25 +286,29 @@ def greedy(coder, cands, K):
     return rules, cur
 
 
-def branch_bound(coder, cands, K, time_limit, incumbent=None):
+def branch_bound(coder, cands, K, time_limit, incumbent=None, max_heap=1_000_000):
     """Best-first search over rule lists of at most K candidate rules, optionally starting from an
-    incumbent (rules, cost), e.g. the greedy list. Returns (rules, cost, proved optimal within the
-    candidates, nodes)."""
+    incumbent (rules, cost), e.g. the greedy list. Open nodes keep their remaining rows as packed
+    bits; when the queue exceeds max_heap it keeps the best half and the result is no longer
+    proved. Returns (rules, cost, proved optimal within the candidates, nodes)."""
     y = coder.y
+    N = coder.N
     t0 = time.time()
     min_rule = coder.rule_cost(1)
-    best = ([], float(hbits(coder.N, y.sum())))
+    best = ([], float(hbits(N, y.sum())))
     if incumbent is not None and incumbent[1] < best[1]:
         best = (list(incumbent[0]), float(incumbent[1]))
-    heap = [(0.0, 0, (), np.ones(coder.N, bool))]  # (prefix cost, tie, rules, remaining)
+    heap = [(0.0, 0, (), np.packbits(np.ones(N, bool)))]  # (prefix cost, tie, rules, remaining bits)
     tie = itertools.count(1)
     nodes = 0
+    complete = True
     while heap:
         if time.time() - t0 > time_limit:
             return best[0], best[1], False, nodes
-        pc, _, rules, rem = heapq.heappop(heap)
+        pc, _, rules, rbits = heapq.heappop(heap)
         if pc + min_rule >= best[1] - 1e-9 or len(rules) >= K:
             continue
+        rem = np.unpackbits(rbits, count=N).astype(bool)
         nodes += 1
         seen = set()
         for its, cov in cands:
@@ -322,8 +326,12 @@ def branch_bound(coder, cands, K, time_limit, incumbent=None):
             if full < best[1] - 1e-9:
                 best = (list(r2), full)
             if len(r2) < K and rem2.any() and pc2 + min_rule < best[1] - 1e-9:
-                heapq.heappush(heap, (pc2, next(tie), r2, rem2))
-    return best[0], best[1], True, nodes
+                heapq.heappush(heap, (pc2, next(tie), r2, np.packbits(rem2)))
+        if len(heap) > max_heap:
+            heap = heapq.nsmallest(max_heap // 2, heap)
+            heapq.heapify(heap)
+            complete = False
+    return best[0], best[1], complete, nodes
 
 
 def rules_to_model(rules, m, K):
