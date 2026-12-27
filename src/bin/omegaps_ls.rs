@@ -72,6 +72,12 @@ struct Args {
     /// alpha-gate circuits: half of the ILS restarts keep the gate and toggle a few items
     #[arg(long)]
     gate_kick: bool,
+    /// patterns perturbed per ILS kick
+    #[arg(long, default_value_t = 1)]
+    kick_size: usize,
+    /// restart from a fresh random model after this many seconds without a new best
+    #[arg(long)]
+    restart_after: Option<f64>,
     /// also report the errors of the best model on this data (same format)
     #[arg(long)]
     test_data: Vec<PathBuf>,
@@ -223,12 +229,14 @@ fn main() -> Result<()> {
         pg2: a.pg2.unwrap_or(a.noise),
         ps: a.ps.unwrap_or(a.noise),
         gate_kick: a.gate_kick,
+        kick_size: a.kick_size,
+        restart_after: a.restart_after,
     };
     let r = run(&mut st, &cfg);
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,
-        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
+        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "kick_size": a.kick_size, "restart_after": a.restart_after, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
         "n": d.n, "m": d.m, "load_s": load_s, "start_s": start_s,
         "start_obj": r.start_obj, "start_err": r.start_err,
         "first_obj": r.first_obj, "first_s": r.first_s + start_s,

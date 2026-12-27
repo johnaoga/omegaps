@@ -1117,6 +1117,10 @@ pub struct LsConfig {
     pub ps: f64,
     /// alpha-gate circuits: keep-the-gate restarts (memo F1)
     pub gate_kick: bool,
+    /// patterns perturbed per ILS kick (memo F3; 1 = the X1/X2 setting)
+    pub kick_size: usize,
+    /// restart from a fresh random model after this many seconds without a new best (memo F3)
+    pub restart_after: Option<f64>,
 }
 
 pub struct LsResult {
@@ -1193,11 +1197,33 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
         trace.push((first_s, st.obj, st.err));
     }
     let mut cur = st.obj;
+    let mut last_new = t0.elapsed().as_secs_f64();
     if !cfg.descent_only {
         while Instant::now() < deadline && !hit(best.1) {
             iters += 1;
+            if let Some(ra) = cfg.restart_after {
+                let now = t0.elapsed().as_secs_f64();
+                if now - last_new > ra {
+                    // stagnation: a fresh random model, descended; the best model is kept aside
+                    let fresh = random_model(&st.sp, st.d.m, &mut rng);
+                    st.set_model(&fresh);
+                    let finished = st.descend(cfg.moves, &mut rng, Some(deadline));
+                    cur = st.obj;
+                    last_new = t0.elapsed().as_secs_f64();
+                    if st.obj < best.1 - EPS {
+                        best = (st.mo.clone(), st.obj, st.err, last_new);
+                        trace.push((last_new, st.obj, st.err));
+                    }
+                    if !finished {
+                        break;
+                    }
+                    continue;
+                }
+            }
             let saved = st.mo.clone();
-            st.perturb(&mut rng, cfg.gate_kick);
+            for _ in 0..cfg.kick_size.max(1) {
+                st.perturb(&mut rng, cfg.gate_kick);
+            }
             let finished = st.descend(cfg.moves, &mut rng, Some(deadline));
             if st.obj <= cur + EPS {
                 cur = st.obj;
@@ -1205,6 +1231,7 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
                     let s = t0.elapsed().as_secs_f64();
                     best = (st.mo.clone(), st.obj, st.err, s);
                     trace.push((s, st.obj, st.err));
+                    last_new = s;
                 }
             } else {
                 st.set_model(&saved);
@@ -1396,6 +1423,8 @@ mod tests {
                                 pg2: 0.25,
                                 ps: 0.25,
                                 gate_kick: seed % 2 == 1,
+                                kick_size: 1 + (seed as usize % 3),
+                                restart_after: if seed % 2 == 0 { Some(0.01) } else { None },
                             };
                             let r = run(&mut st, &cfg);
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));
