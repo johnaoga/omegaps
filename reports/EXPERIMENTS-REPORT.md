@@ -917,7 +917,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Local search against the DS 2018 searches.*
   - ls, lifted and greedy+ls reach the best list found on 12 of 14 datasets in median, with 6.4 excess bits on average.
   - Greedy and B&B reach it on 5–7 datasets, with 110–129 excess bits.
-  - The largest gains are mush (856 → 168 bits), krkp (920 → 451), ttt (651 → 450, best ls seed), car (608 → 521) and soyb (274 → 235).
+  - The largest gains are mush (856 → 168 bits), krkp (920 → 451), ttt (651 → 520 in median, 450 for the best seed), spli (915 → 844) and soyb (274 → 235).
   - B&B proves optimality only on zoo within 600 s; on the other sets it is cut off.
 - *The lifted chain.* T1 rounding never exceeds F(θ), and refitting q never exceeds T1, on all 14 datasets and all seeds (the chain of Prop. 4). But the gradient alone stays near the empty list on the hard sets (after polish: mush 1,085 bits, krkp 864) and ILS does the rest. After 60 s the lifted start ties the random start on all 14 datasets.
 
