@@ -764,6 +764,9 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At equal CPU time, random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
 | X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. With the other starts, swaps beat flips on 16–19 circuits and lose on at most 1 (p ≤ 1.5e-4). Our moves beat Rückert–Kramer moves on 92 of 156 (circuit, start) pairs and never lose. X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
 | X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items (87.7 vs 87.0 %) with 5.6 against 8.2 literals |
+| X5 | Representation or search? (E4 with local search) | 2,700 runs + 450 equal-time α-gate runs | Done | The representation gap stays: on balanced concepts the α-gate beats the best DNF by 1–7 points under local search too, and cube search confirms E4T. Local search learns better DNFs (n = 6 test error 0.25 % against 2.8 %), but recovers the planted wide α-gate less often than the gradient (0.37 against 0.53 overall, the same at equal time) |
+| X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
+| X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -870,6 +873,88 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *α-gate against the checklist.* At the same 10-item limit, the CV α-gate reaches 87.7 % with 5.6 literals; the checklist MIP reaches 87.0 % with 8.2. That is 7 wins, 2 ties and 4 losses, P_rope = 0.82, P_worse = 0.001.
 
 **Finding.** Better optimisation does generalise, but only up to the level of the best rule learners. With k and λ chosen by inner CV, local-search rule models match RIPPER, BRS and CART-5 with fewer literals than CART and about the same as RIPPER. They beat the E5 gradient models by 1–2 points and the omegaps MIPs by 12. They do not beat the best baseline; with 13 datasets no difference among the top methods is significant. The α-gate is as accurate as the checklist at the same size and uses about a third fewer literals.
+
+### X5 — representation or search? (E4 with local search)
+
+**Question.** E4 concluded that threshold concepts need the α-gate: a DNF of up to 20 terms cannot match them. But E4 fitted both models with the gradient. Does the gap survive when both are fitted by local search?
+
+**Setup** (`relax/x5_mofn.py`).
+- *Data.* The E4 data: the same generator and the same draws. 90 configurations (n ∈ {6, 10, 14}, every m, noise 0 / 5 / 10 %) × 5 seeds.
+- *Models.* One α-gate (k = 1) and DNFs with k ∈ {1, 2, 5, 10, 20}, each the best of 3 local-search restarts × 20 s.
+- *Equal-time rerun.* The α-gate again with 15 restarts × 10 s (150 s, E4's median time), in `results/x5eq`.
+- *Cube search.* For the noise-free disagreement δ, local search for the best 20-term DNF on the full cube (best of 5 × 300 s), against E4T's search and its lower bound.
+
+**Results** (`summary/X5.md`).
+- *The representation gap stays.* On balanced concepts (¼ < m/n ≤ ¾), the α-gate fitted by local search beats the best learned DNF by 1.0 point at n = 6, 7.0 at n = 10 and 6.3 at n = 14. E4's gradient gaps were 3.2, 10.0 and 10.7 points. On the full cube, local search for the best 20-term DNF finds the same δ as E4T on 25 of 30 (n, m), and lower δ on 5 (n = 14, m = 3–9, by up to 0.008). So E4T's "no 20-term DNF is close" is not a search artefact.
+- *Learning DNFs.* Local search learns better DNFs than E4's gradient where an exact one exists. At n = 6 the mean test error falls from 2.8 % to 0.25 %.
+- *Recovering the planted α-gate.* Here the gradient does better.
+
+  | n | local search | E4 gradient |
+  | --- | --- | --- |
+  | 6 | 0.87–0.90 | 0.57–0.63 |
+  | 10 | 0.36–0.40 | 0.52–0.58 |
+  | 14 | 0.11–0.19 | 0.46–0.49 |
+
+  The equal-time rerun (15 × 10 s) recovers exactly the same planted gates as 3 × 20 s, cell by cell (overall 0.369 against E4's 0.527), so time is not the issue. On balanced n = 14 concepts, local search leaves a test error of 1.4–10 % where the gradient α-gate is exact.
+
+**Finding.** The representation finding of E4 holds under local search: threshold concepts need the α-gate. On the search side the answer is mixed. Local search is better for DNFs, but for one wide α-gate (many items, one threshold) the relaxation finds the planted gate more often: single-item moves see a flat landscape when α and many items must change together. This is the one place in X1–X9 where the gradient beats local search, and the paper can say so.
+
+### X7 — MDL rule lists (Prop. 4 lifting) against greedy and branch and bound
+
+**Question.** Is the lifted relaxation of Prop. 4 useful for a non-decomposable score, here the MDL code length of a probabilistic rule list? How does it compare with the greedy and branch-and-bound searches of Aoga et al. (DS 2018)?
+
+**Setup** (`relax/x7_mdl.py`, `relax/omegaps_relax/mdl.py`).
+- *Score.* The criterion follows the DS 2018 slides; the paper itself could not be fetched. Data bits are Σ n_r H(n_r⁺ / n_r) with fitted heads. Model bits per active rule are log m + log(N+1) + |r| log m.
+- *Data.* K = 5 slots, the 13 CP4IM sets plus car, full data.
+- *Methods.*
+  - greedy-t: PRL greedy over mined itemsets with 1–3 items and support ≥ t.
+  - bb-t: best-first branch and bound over the same itemsets, 600 s, greedy incumbent.
+  - ls: local search on the refitted score from a random list, 60 s, 10 seeds.
+  - lifted: gradient on the lifted F(θ, q), then T1 at fixed q, refit q, polish, ILS; 60 s in total, 10 seeds.
+  - greedy+ls: local search from the greedy list.
+
+**Results** (`summary/X7.md`).
+- *Local search against the DS 2018 searches.*
+  - ls, lifted and greedy+ls reach the best list found on 12 of 14 datasets in median, with 6.4 excess bits on average.
+  - Greedy and B&B reach it on 5–7 datasets, with 110–129 excess bits.
+  - The largest gains are mush (856 → 168 bits), krkp (920 → 451), ttt (651 → 450, best ls seed), car (608 → 521) and soyb (274 → 235).
+  - B&B proves optimality only on zoo within 600 s; on the other sets it is cut off.
+- *The lifted chain.* T1 rounding never exceeds F(θ), and refitting q never exceeds T1, on all 14 datasets and all seeds (the chain of Prop. 4). But the gradient alone stays near the empty list on the hard sets (after polish: mush 1,085 bits, krkp 864) and ILS does the rest. After 60 s the lifted start ties the random start on all 14 datasets.
+
+**Finding.** Prop. 4 works as stated: the lifted relaxation is exact and T1 rounding never loses. On MDL rule lists, though, the gradient adds nothing over a random start. Local search on the refitted score beats the DS 2018 greedy and B&B searches by a wide margin within one minute.
+
+### X8 — CNF, scoring systems and learned thresholds
+
+**Question.** The paper claims the framework covers more than DNF rules. Do CNF rules, scoring systems and learned thresholds work end to end, with numbers?
+
+**Setup** (`relax/x8_breadth.py`, `relax/omegaps_relax/breadth.py`).
+- *Protocol.* 10-fold CV. Local search is the best of 3 seeds × 10 s. The gradient runs use the exact relaxation and T1 rounding, then 10 s of local search.
+- *CNF (k = 5 clauses).* A CNF on (X, y) is exactly a DNF (CL) on (1 − X, 1 − y). On the 13 CP4IM sets.
+- *Scoring systems.* Integer weights 0–3 on at most 10 items, with a threshold; the exact relaxation uses a score-distribution DP. Compared with a 0/1 α-gate, logistic regression rounded to the same weights, and full logistic regression. On the 13 CP4IM sets.
+- *Learned thresholds.* k = 5 patterns where each (pattern, feature) picks none, ≥ c or < c over training-decile cuts. Compared with fixed quintile items and CART of depth 3 and 5. On 14 numeric OpenML sets from X6.
+
+**Results** (`summary/X8.md`; Bayesian signed-rank over datasets, ROPE 1 point).
+
+| row | ours | test acc. | literals | against | Δ | P(better) / P(rope) |
+| --- | --- | --- | --- | --- | --- | --- |
+| CNF | cnf-ls | 89.0 | 24.2 | dnf-ls 89.2 | −0.2 | 0.20 / 0.24 |
+| | cnf-grad | 89.6 | 29.3 | | | |
+| scoring | score-ls | 88.3 | 9.1 | α-gate 87.1 | +1.1 | 0.58 / 0.42 |
+| | | | | LR rounded 83.4 | +4.9 | 0.98 / 0.01 |
+| | | | | LR, all items 92.2 | −3.9 | 0.00 / 0.00 |
+| | score-grad | 88.9 | 9.5 | | | |
+| thresholds | thr-ls | 85.4 | 23.8 | quintile items 83.8 | +1.6 | 0.86 / 0.12 |
+| | | | | CART-3 84.5 | +0.8 | 0.78 / 0.06 |
+| | | | | CART-5 84.8 | +0.6 | 0.41 / 0.57 |
+| | thr-grad | 85.8 | 25.1 | | | |
+
+- *Checks.* T1 rounding ended at or below F(θ) in all 400 gradient runs. The CNF relaxation equals the CL relaxation on the complemented data to 4.6e-13.
+- *CNF rules.* As accurate as DNF rules, with no significant difference.
+- *Scoring systems.* Better than one 0/1 gate by 1.1 points (10 wins of 13). Much better than rounding logistic regression to the same weights (+4.9, P_better 0.98). Unconstrained logistic regression on all items stays 3.9 points ahead, with 39 items against 9.
+- *Learned thresholds.* Beat fixed quintile items by 1.6 points (10 wins of 14, P_better 0.86). Equal to or better than CART-3 and CART-5 in accuracy.
+- *Gradient against local search.* In all three rows the gradient variant (relaxation + T1 + 10 s local search) is 0.4–0.6 points better than local search alone, within the ROPE (P_rope 0.92–0.96).
+
+**Finding.** The breadth claim is backed by three rows of Table 2 that run end to end. Each new model class works with its exact relaxation and T1 rounding, and each is at least as accurate as its natural baseline.
 
 ## Conclusions
 
