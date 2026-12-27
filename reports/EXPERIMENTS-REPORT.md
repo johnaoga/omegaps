@@ -1048,8 +1048,8 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 | aust | 21 / 59 | 0 / 44 | 0 / 24 | 0 |
 | krkp | 5 / 137 | 0 / 71 | 0 / 2 | 0 |
 
-- *Non-zero bounds.* At K = 5, the bound is non-zero on 8 of 13 datasets and above Gurobi's best global bound on 7. On prtu, Gurobi's bound (23.8) is better. At K = 3 the bound proves optimality on vote (11) and closes 63–84 % of the gap on spli, prtu, soyb and hepa (best known 0 on audi and zoo).
-- *Gaps.* At K = 5 the bounds close 36–71 % of the gap on ttt, spli, prtu, soyb and vote. At K = 10 they mostly vanish.
+- *Non-zero bounds.* At K = 5, the bound is non-zero on 8 of 13 datasets and above Gurobi's best global bound on 7. On prtu, Gurobi's bound (23.8) is better. At K = 3 the bound proves optimality on vote (11) and reaches 77–84 % of the best known error on spli, prtu and soyb (44 % on hepa).
+- *Gaps.* At K = 5 the bounds reach 36–71 % of the best known error on ttt, spli, prtu, soyb and vote. At K = 10 they mostly vanish.
 - *Convergence.* Column generation converges within seconds to minutes on 9 of 13 datasets. On audi, aust, hecl and krkp (many items, many near-optimal columns) it does not converge in 4 h, and the Lagrangian bound stays near 0.
 - *agg against disagg.* The disaggregated LP is stronger where both converge (ttt K = 5: 33 against 19; spli K = 3: 484 against 391), but slower.
 
