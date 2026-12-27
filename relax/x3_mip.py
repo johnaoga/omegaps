@@ -12,6 +12,7 @@ Part B, the E9 N axis (m = 50, planted 5-term DNF, 5 % noise; N = 1e3 .. 1e6; cl
   Gurobi cold and warm from greedy (600 s, 1 thread, every N; model building counts).
 Every MIP run reports wall and CPU seconds.
 
+  python relax/x3_mip.py greedy --index i --out results/x3 # optional: the greedy runs as an array (107)
   python relax/x3_mip.py prep  --out results/x3            # constant + greedy (A and B), Gurobi task lines
   python relax/x3_mip.py highs --index i --out results/x3  # i < 65: part A; 65.. : part B
 """
@@ -83,6 +84,20 @@ def greedy(c, out, time_limit):
     return js
 
 
+def greedy_one(a):
+    """One greedy run (data generated if needed): lets prep run as an array before assembling."""
+    C = part_a() + part_b()
+    if a.list:
+        print(len(C))
+        return
+    c = C[a.index]
+    os.makedirs(os.path.join(a.out, "data"), exist_ok=True)
+    if c["part"] == "B" and not os.path.exists(c["data"]):
+        X, y, _ = make(c["N"], 50, c["seed"])
+        LS.write_ombp(c["data"], X, y)
+    print(c["tag"], greedy(c, a.out, 3600), flush=True)
+
+
 def prep(a):
     os.makedirs(os.path.join(a.out, "data"), exist_ok=True)
     rows, tasks = [], []
@@ -150,12 +165,12 @@ def highs(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["prep", "highs"])
+    ap.add_argument("mode", choices=["greedy", "prep", "highs"])
     ap.add_argument("--index", type=int)
     ap.add_argument("--out", default="results/x3")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
-    prep(a) if a.mode == "prep" else highs(a)
+    {"greedy": greedy_one, "prep": prep, "highs": highs}[a.mode](a)
 
 
 if __name__ == "__main__":
