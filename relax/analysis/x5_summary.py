@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--results", default="results/x5")
     ap.add_argument("--e4", default="reports/summary/e4_planted.csv")
     ap.add_argument("--e4t", default="reports/summary/e4_theory.csv")
+    ap.add_argument("--eq", default="results/x5eq", help="alpha-only rerun at E4's time (15 restarts x 10 s)")
     ap.add_argument("--out", default="reports/summary")
     a = ap.parse_args()
     rows = [json.loads(ln) for f in glob.glob(os.path.join(a.results, "planted", "*.jsonl")) for ln in open(f)]
@@ -53,11 +54,22 @@ def main():
     # recovery
     al = P[P.learner == "alpha-k1"]
     e4a = E[E.learner == "alpha-k1"]
-    rec = pd.concat([al.groupby(["n", "noise"])["recovered"].mean().rename("X5 LS"),
-                     e4a.groupby(["n", "noise"])["recovered"].mean().rename("E4 gradient")], axis=1).reset_index()
-    md += ["## Recovery of the planted (J, m) by one α-gate", "", table(rec, ".3f"), ""]
-    rb = pd.concat([al.groupby(["n", "m"])["recovered"].mean().rename("X5 LS"),
-                    e4a.groupby(["n", "m"])["recovered"].mean().rename("E4 gradient")], axis=1).reset_index()
+    EQ = pd.DataFrame([json.loads(ln) for f in glob.glob(os.path.join(a.eq, "planted", "*.jsonl")) for ln in open(f)])
+    parts = [al.groupby(["n", "noise"])["recovered"].mean().rename("X5 LS 3×20 s")]
+    parts_m = [al.groupby(["n", "m"])["recovered"].mean().rename("X5 LS 3×20 s")]
+    if len(EQ):
+        parts.append(EQ.groupby(["n", "noise"])["recovered"].mean().rename("X5 LS 15×10 s"))
+        parts_m.append(EQ.groupby(["n", "m"])["recovered"].mean().rename("X5 LS 15×10 s"))
+    rec = pd.concat(parts + [e4a.groupby(["n", "noise"])["recovered"].mean().rename("E4 gradient (15 restarts, ~150 s)")],
+                    axis=1).reset_index()
+    md += ["## Recovery of the planted (J, m) by one α-gate", "",
+           "E4 used 15 gradient restarts (median 151 s per configuration); X5 first ran 3 local-search restarts × 20 s, "
+           "then an equal-time rerun with 15 restarts × 10 s.", "", table(rec, ".3f"), ""]
+    if len(EQ):
+        G_eq = EQ.set_index(["n", "m", "noise", "seed"])["test_error"].rename("alpha_eq")
+        md += [f"Overall recovery: X5 3×20 s {al.recovered.mean():.3f}, X5 15×10 s {EQ.recovered.mean():.3f}, "
+               f"E4 gradient {e4a.recovered.mean():.3f}.", ""]
+    rb = pd.concat(parts_m + [e4a.groupby(["n", "m"])["recovered"].mean().rename("E4 gradient")], axis=1).reset_index()
     md += ["By (n, m), all noise levels:", "", table(rb, ".2f"), ""]
     # gaps
     G5, G4 = gaps(P), gaps(E)
@@ -73,6 +85,10 @@ def main():
     bb = pd.concat([bal.add_prefix("X5 "), bal4.add_prefix("E4 ")], axis=1)
     bb["X5 gap"] = bb["X5 alpha"] - bb["X5 best_dnf"]
     bb["E4 gap"] = bb["E4 alpha"] - bb["E4 best_dnf"]
+    if len(EQ):
+        EQ["band"] = EQ.apply(band, axis=1)
+        bb["X5 alpha 15×10 s"] = EQ[EQ.band.isin([".25-.5", ".5-.75"])].groupby("n")["test_error"].mean()
+        bb["X5 gap 15×10 s"] = bb["X5 alpha 15×10 s"] - bb["X5 best_dnf"]
     md += ["## Balanced concepts (0.25 < m/n <= 0.75), by n: how much of the gap remains with local search", "",
            table(bb.reset_index(), ".4f"), ""]
     # delta (eta = 0) vs bounds
