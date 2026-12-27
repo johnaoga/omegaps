@@ -769,6 +769,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
 | F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
+| F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Claim generality and parity, not a win on DNF |
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -842,7 +843,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Anytime.* With full moves, 58–60 % of random or prototype runs are at the best known error after 1 s, and 78 % after 150 s.
 - *Best known errors.* X2 improves the best known error on 13 circuits, among them spli RL 114 → 105, krkp CL-α 45 → 23 and spli RL-α 71 → 38. It misses on 1: soyb CL-α, 6 against Gurobi's proved 5.
 
-**Finding.** The starts tie, so the start does not carry the method. *Corrected:* the search procedure does: best-improvement descent with restarts. Swaps matter for α-gates only. Against Rückert–Kramer the clear wins are on rule lists and trees; on k-term DNF the evidence is thin until F2. The claim should therefore be generality and exact move evaluation, not the swap move. A trained α-gate model is a poor place to start local search; a random start is better.
+**Finding.** The starts tie, so the start does not carry the method. *Corrected:* the search procedure does: best-improvement descent with restarts. Swaps matter for α-gates only. Against Rückert–Kramer the clear wins are on rule lists and trees; on k-term DNF, F2 shows parity on noisy real data and a clear loss on consistent planted DNFs. The claim should therefore be generality and exact move evaluation, not the swap move. A trained α-gate model is a poor place to start local search; a random start is better.
 
 ### X4 — does better optimisation generalise? (E5 rerun with local-search models)
 
@@ -1050,6 +1051,44 @@ The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (ap
 - *Starts.* The gradient start is still worse than a random start on α circuits: 11 losses and no win with full moves (p = 0.001). Prototype and weighted-threshold starts tie.
 
 **Finding.** The gradient's one remaining win came from the restart flaw. With gate kicks, local search recovers more planted gates than the gradient at a fraction of the time, and improves the best known error on 5 of the 26 real α circuits. The claim "the gradient is needed for final quality" is contradicted everywhere we can test it.
+
+### F2 — a fair comparison with Rückert–Kramer on k-term DNF
+
+**Question.** X2 ran Rückert & Kramer's (2003) stochastic local search with one noise setting and no restarts, and it lost. Does our search still win on their own problem, k-term DNF, once their method is tuned and both get the same restarts?
+
+**Setup** (`relax/f2_rk.py`).
+- *Tuning.* RK's three noise settings (pg1, pg2, ps; separate flags `--pg1/--pg2/--ps`) are tuned per problem on {0.05, 0.1, 0.25, 0.5}³ (64 settings). Tuning uses short runs on seeds and instances not used later.
+- *Restarts.* Every method is the best of 5 independent restarts from random models, with equal time per restart.
+- *Methods.* ours-full (descent + ILS, all moves), ours-flips, rk-tuned, rk-0.25 (X2's setting).
+- *Problems.*
+  - Real: the 13 CP4IM sets, k = 5, 10 seeds, 5 × 30 s.
+  - Planted, noise-free: k-term DNFs with terms of l items over m items, density set so about half the rows are positive. (k, m, l) ∈ {(3, 32, 4), (5, 64, 6), (10, 64, 8), (10, 100, 10)}; N from 100 to 3,200; 10 instances per cell; 5 × 12 s, stopped at 0 errors.
+
+  Planted DNFs with 2–3-item terms on uniform items were solved by every method in milliseconds and were dropped.
+
+**Results** (`summary/F2.md`).
+- *Real data (noisy).* Median training errors over 10 seeds:
+  - ours-full ties tuned RK on 9 datasets and beats it on 4 (aust 44 against 53, hecl 22 against 23.5, hepa 2 against 3, prtu 34 against 36). It never loses. Per (dataset, seed): 36 better, 94 equal, 0 worse (p = 3e-11).
+  - Tuning helps RK only a little (3 wins over the 0.25 setting, 10 ties).
+  - Flips alone do as well as the full move set.
+- *Planted DNFs (consistent).* RK is far better.
+
+  | | instances solved | time to a consistent DNF |
+  | --- | --- | --- |
+  | rk-tuned | 230 / 240 | 0.001–0.05 s on most cells |
+  | rk-0.25 | 210 / 240 | |
+  | ours-full | 147 / 240 | 0.5–14 s where it succeeds |
+  | ours-flips | 143 / 240 | |
+
+  With 10 terms of 8–10 items and N ≥ 400, ours solves none and ends 20–680 errors away; rk-tuned solves 100 % except at N = 400, the hardest size (80 % and 20 %). On the easy families (k ≤ 5), all methods solve everything, RK 100–1,000 times faster.
+
+**Finding.** On noise-free k-term DNF, RK's target-driven moves are clearly better than our best-improvement search: they repair one misclassified example at a time, which is what a consistent solution needs. On noisy real data, where no consistent DNF exists, our search matches or beats tuned RK.
+
+The paper may claim:
+- one search for many circuits (rule lists, trees, gates, MDL lists), where RK's moves were never defined and our generalisation of them loses (X2);
+- parity or better on real DNF data.
+
+It may not claim to beat RK on DNF learning as such. A natural next step is a hybrid: RK's target-driven moves as an extra move type inside our search.
 
 ### F3 — getting out of the remaining traps
 
