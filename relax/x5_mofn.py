@@ -38,11 +38,11 @@ PLANTED = [(n, m, noise) for noise in (0.0, 0.05, 0.1) for n in (6, 10, 14) for 
 CUBE = [(n, m) for n in (6, 10, 14) for m in range(1, n + 1)]
 
 
-def best_of(path, task, k, soft, budget, restarts, test=()):
+def best_of(path, task, k, soft, budget, restarts, test=(), gate_kick=False):
     best = None
     for r in range(restarts):
         res = LS.run_ls(path, task, k=k, soft=soft, moves="full", start="random", budget=budget, seed=r,
-                        test_data=test)
+                        test_data=test, gate_kick=gate_kick and soft)
         if best is None or res["best_err"] < best["best_err"]:
             best = res
     return best
@@ -72,14 +72,15 @@ def planted(a):
                 if (seed, name) in done:
                     continue
                 t0 = time.time()
-                r = best_of(ptr, "cl", k, soft, a.budget, a.restarts, test=[pte])
+                r = best_of(ptr, "cl", k, soft, a.budget, a.restarts, test=[pte], gate_kick=a.gate_kick)
                 w = r["w"]
                 sel = (w["A"] == 1) & (w["S"][:, None] == 1)
                 row = dict(n=n, m=m, noise=noise, seed=seed, d=30, n_train=2000, J=J.tolist(),
                            min_dnf_terms=math.comb(n, m), learner=name, k=k,
                            train_error=r["best_err"] / 2000, test_error=r["test"][0]["errors"] / 2000,
                            n_literals=int(sel.sum()), n_terms=int((w["S"] == 1).sum()),
-                           secs=time.time() - t0, budget=a.budget, restarts=a.restarts)
+                           secs=time.time() - t0, budget=a.budget, restarts=a.restarts,
+                           gate_kick=bool(a.gate_kick and soft))
                 if soft:
                     items = np.flatnonzero(w["A"][0]).tolist()
                     row.update(items=items, alpha=int(w["alpha"][0]),
@@ -128,6 +129,7 @@ def main():
     ap.add_argument("--restarts", type=int, default=3)
     ap.add_argument("--cube-budget", type=float, default=300.0)
     ap.add_argument("--out", default="results/x5")
+    ap.add_argument("--gate-kick", action="store_true", help="F1: keep-the-gate restarts for the alpha-gate")
     ap.add_argument("--alpha-only", action="store_true",
                     help="only the alpha-gate (equal-time rerun against E4: --restarts 15 --budget 10)")
     a = ap.parse_args()

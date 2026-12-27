@@ -70,8 +70,14 @@ def main():
     ap.add_argument("--budget", type=float, default=150.0)
     ap.add_argument("--out", default="results/x2")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--gate-kick", action="store_true", help="F1: keep-the-gate restarts on alpha-gate circuits")
+    ap.add_argument("--soft-only", action="store_true",
+                    help="F1: index runs over the 26 alpha-gate circuits only (260 jobs)")
+    ap.add_argument("--moves", nargs="*", default=MOVES)
     a = ap.parse_args()
     J = jobs()
+    if a.soft_only:
+        J = [j for j in J if j["soft"]]
     if a.list:
         print(len(J))
         return
@@ -89,13 +95,14 @@ def main():
         X, y = D.load_dat(path)
         spec = T.Spec(j["task"], X.shape[1], k=5, depth=2 if j["task"] == "pdt" else None, soft=j["soft"])
         for start in STARTS:
-            todo = [mv for mv in MOVES if (start, mv) not in done and not (mv == "rk" and j["soft"])]
+            todo = [mv for mv in a.moves if (start, mv) not in done and not (mv == "rk" and j["soft"])]
             if not todo:
                 continue
             w, secs, sloss = start_model(j, spec, X, y, start)
             for mv in todo:
                 r = LS.run_ls(path, j["task"], k=5, soft=j["soft"], moves=mv, start=w,
-                              budget=max(a.budget - secs, 0.0), seed=j["seed"])
+                              budget=max(a.budget - secs, 0.0), seed=j["seed"],
+                              gate_kick=a.gate_kick and j["soft"])
                 py = T.discrete_loss(spec, r["w"], X, y)
                 row = dict(j, job=i, start=start, moves=mv, budget=a.budget, start_s=secs,
                            start_loss=(sloss if sloss is not None else r["start_err"]),
@@ -103,7 +110,8 @@ def main():
                            best_s=secs + r["best_s"], iters=r["iters"], evals=r["evals"],
                            trace=[(secs + s, e) for s, _, e in r["trace"]], literals=r["literals"],
                            check=bool(py == r["best_err"]), model=r["model"]["items"],
-                           alpha=r["model"].get("alpha"), host=os.uname().nodename)
+                           alpha=r["model"].get("alpha"), host=os.uname().nodename,
+                           gate_kick=bool(a.gate_kick and j["soft"]))
                 with open(out, "a") as f:
                     f.write(json.dumps(row) + "\n")
                 print(j["dataset"], j["task"], j["soft"], j["seed"], start, mv, row["start_loss"], "->",
