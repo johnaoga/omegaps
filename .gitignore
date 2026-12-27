@@ -5,3 +5,4 @@ results/
 logs/
 *.lic
 __pycache__/
+data/x1/

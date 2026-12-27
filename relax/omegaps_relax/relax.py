@@ -98,7 +98,12 @@ def relaxed_errors(method, spec, th, X, y, tau=1.0):
         out = _godel(spec, th, X)
     elif method == "wthresh":
         A = th["A"]
-        z = 0.5 - (1.0 - X) @ A.T  # N x k
+        if spec.soft:  # alpha-gate: sigmoid(tau (sum_j a_j x_j - E[alpha] + 1/2)) (X2 starts)
+            pi = torch.softmax(th["alpha"], 1)
+            ea = pi @ torch.arange(pi.shape[1], dtype=pi.dtype)
+            z = X @ A.T - ea[None, :] + 0.5
+        else:
+            z = 0.5 - (1.0 - X) @ A.T  # N x k
         P = torch.sigmoid(tau * z)
         out = T.top_expected(spec, th, P)
     elif method == "ste":

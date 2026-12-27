@@ -24,10 +24,40 @@ use std::path::Path;
 /// Returns an error if the file cannot be read or any line cannot be parsed.
 pub fn load_dat(path: impl AsRef<Path>, has_labels: bool) -> Result<Database> {
     let path = path.as_ref();
+    if path.extension().and_then(|e| e.to_str()) == Some("ombp") {
+        return load_ombp(path, has_labels);
+    }
     let content = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read dataset {}", path.display()))?;
     parse_dat_str(&content, has_labels)
         .with_context(|| format!("cannot parse dataset {}", path.display()))
+}
+
+/// Load a packed `.ombp` file: b"OMBP", u64 n, u64 m (little-endian), then n rows of m+1
+/// bytes, the last one being the label (written by relax/omegaps_relax/ls.py::write_ombp).
+pub fn load_ombp(path: &Path, has_labels: bool) -> Result<Database> {
+    let buf = std::fs::read(path).with_context(|| format!("cannot read dataset {}", path.display()))?;
+    if buf.len() < 20 || &buf[..4] != b"OMBP" {
+        bail!("{}: not an OMBP file", path.display());
+    }
+    let n = u64::from_le_bytes(buf[4..12].try_into()?) as usize;
+    let m = u64::from_le_bytes(buf[12..20].try_into()?) as usize;
+    let body = &buf[20..];
+    if body.len() != n * (m + 1) {
+        bail!("{}: expected {} bytes of rows, found {}", path.display(), n * (m + 1), body.len());
+    }
+    let mut transactions = Vec::with_capacity(n);
+    for row in body.chunks_exact(m + 1) {
+        if has_labels {
+            transactions.push(LabeledTransaction {
+                items: row[..m].iter().map(|&b| b != 0).collect(),
+                label: Some(row[m] != 0),
+            });
+        } else {
+            transactions.push(LabeledTransaction { items: row.iter().map(|&b| b != 0).collect(), label: None });
+        }
+    }
+    Ok(Database { transactions })
 }
 
 /// Parse a `.dat`-format string directly (useful for tests without hitting the filesystem).
