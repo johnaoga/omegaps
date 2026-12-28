@@ -774,6 +774,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 | F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
 | F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs) | Done | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5); X1 3 / 30 / 5 configurations, losses ≤ 0.1 %, and it escapes the poker RL trap (−4 %). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
+| F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.2 to +0.9, medians 0, P(ROPE) ≥ 0.98). Tuned rules: RL gates no gain (median 0); CL gates +2.3 (p = 0.012) but median +0.3, twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -1249,6 +1250,48 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
   - H2 solves the planted instances but loses on 23 of 39 real circuits: a walk with occasional descent does not have the ILS's intensification.
 
 **Finding.** The memo's portfolio meets the criterion on all four parts. It is never clearly worse than the better parent: it ties the descent on noisy real data at both budgets and on X1's configurations up to 10⁶ rows, where it also escapes the poker trap, and it ties the tuned walk on consistent planted DNFs, with no noise tuning. It can therefore lead the paper as one local search for both regimes. H1 and H2 show that the combination must give each component its own time slices; interleaving the moves is not enough.
+
+### F7 — are gates better at equal size, with tuned k?
+
+**Question.** X6 found significant gains from α-gates (+1.5 points) and m-of-n tree tests (+3.2) on 37 datasets, but at a fixed k or depth, and with more literals. With k and λ tuned for itemsets and gates alike, and trees under one shared limit on literals, does any accuracy gain remain (memo 3)?
+
+**Setup** (`relax/f7_size.py`; the 37 X6 datasets: 13 CP4IM + 24 OpenML; the omegaps 10-fold CV).
+- *Rule circuits* (1,480 jobs).
+  - CL, RL, CL-α and RL-α share one grid: k ∈ {1, 2, 3, 5, 8, 10}, λ ∈ {0, 0.5, 1, 2} (cost per selected item, in training errors).
+  - (k, λ) is chosen by 5-fold inner CV and refit on the outer training part, as in X4. The local search uses F1's gate restarts for gates.
+  - The fixed k = 5, λ = 0 setting is kept for reference.
+- *Trees* (370 jobs). DL8.5 over three test families, each of which includes every single item:
+  - items;
+  - sets: + MMRFS itemsets;
+  - mofn: + the m-of-n gates of local-search gate circuits.
+- *The shared literal limit.* A candidate (depth d, test-size cap s) has at most (2^d − 1)·s literals, and is allowed under a limit L when that bound is ≤ L, for L ∈ {7, 15, 31}. The candidate is chosen by 5-fold inner CV, and the composite tests are rebuilt on every inner training part. So every tree respects the limit by construction, and nothing leaks from the test folds.
+
+**Results** (`summary/F7.md`; over datasets, Wilcoxon with Holm, Bayesian signed-rank with ROPE ±1 point).
+
+| comparison | mean Δ | median Δ | W / T / L | p | P(ROPE) / P(better) | literals |
+| --- | --- | --- | --- | --- | --- | --- |
+| CL gates vs CL itemsets, both tuned | +2.30 | +0.28 | 20 / 6 / 11 | 0.012 | 0.42 / 0.58 | 32.8 vs 15.1 |
+| … without monks2 and balance (35) | +1.20 | — | 18 / 6 / 11 | 0.033 | 0.64 / 0.36 | |
+| … CP4IM only (13) | +0.97 | — | 5 / 4 / 4 | 0.45 | | |
+| RL gates vs RL itemsets, both tuned | +1.17 | +0.00 | 18 / 3 / 16 | 0.28 | 0.93 / 0.07 | 28.8 vs 13.1 |
+| tree, mofn vs items, L = 7 | +0.24 | 0 | 2 / 32 / 3 | 0.71 | 1.00 / 0.00 | 4.4 vs 4.3 |
+| tree, mofn vs items, L = 15 | +0.28 | 0 | 5 / 27 / 5 | 0.96 | 1.00 / 0.00 | 7.1 vs 7.0 |
+| tree, mofn vs items, L = 31 | +0.94 | 0 | 8 / 19 / 10 | 0.67 | 1.00 / 0.00 | 10.8 vs 9.9 |
+| tree, mofn vs sets, L = 31 | +0.57 | 0 | 13 / 10 / 14 | 0.34 | 0.98 / 0.00 | 10.8 vs 10.8 |
+
+- *Tuning matters more than gates.* Inner CV adds 1.0–1.8 points to every family (for example CL itemsets 84.9 → 85.9 %, p = 0.007). For gates it also cuts the size from 112 literals to 29–33: local search from scratch with λ = 0 grows wide gates.
+- *CL gates keep a gain, at twice the size.*
+  - The gain is concentrated in threshold-like concepts: monks2 +28, balance +15, car +6.9, spli +6.2, heart-statlog +5.9.
+  - It is small elsewhere: the median is +0.28, and the largest losses are pima −1.8 and ilpd −1.2.
+  - On the 13 CP4IM sets it is not significant (+0.97, p = 0.45), which confirms X4.
+- *RL gates bring nothing once tuned:* median 0, P(ROPE) 0.93.
+- *At equal size, m-of-n tests do not help trees.* Under every limit, mofn ties items and sets (medians 0, P(ROPE) ≥ 0.98). Inner CV picks an m-of-n test in only 6 % (L = 7), 9 % (L = 15) and 17 % (L = 31) of the trees. X6's +3.2 points for m-of-n trees came from their 72–76 literals.
+
+**Finding.** Gates may not claim a general accuracy gain.
+- *At equal size, none:* trees with m-of-n tests tie item trees under shared literal limits.
+- *With tuned k, a small one:* for rule lists none; for concept learning a significant mean gain (+2.3, p = 0.012) but a median of +0.3. That gain comes from threshold-like concepts and costs twice the literals.
+
+The defensible claim is about representation. A single gate expresses threshold concepts that DNFs need many terms for (E4T, X5), and this is where the accuracy gains are (monks2, balance, car). Gates are not more accurate on typical tabular data.
 
 ## Conclusions
 
