@@ -773,8 +773,8 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X3 | Is "MIP stalls" fair? MIPs from a greedy warm start | 65 circuits × HiGHS (1 h) and Gurobi (20 min, 16 threads); E9 data 10³–10⁶ rows × CL/RL × 3 seeds, Gurobi cold/warm and HiGHS, 600 s | Done | From greedy, Gurobi reaches the local-search optimum on 35 of 65 circuits (HiGHS 25) and proves 22, but stays far off on large and α circuits (spli RL-α 574 against 38). On E9 data neither improves the warm start beyond 10⁴ rows (HiGHS reaches 5–6 % CL up to 10⁴); all MIP bounds are 0; Gurobi runs out of memory (96 GB) presolving 10⁶ rows; HiGHS ignores its time limit at 10⁵ |
 | X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items: 87.6 against 87.0 % on the 125 folds where the checklist MIP returned a model (87.7 unmatched), with 5.6 against 8.2 literals. At fixed k, local search adds only 0.3–1.4 points over the untuned E5 gradient models, and gates add no accuracy once k is tuned |
 | X5 | Representation or search? (E4 with local search) | 2,700 runs + 450 equal-time α-gate runs | Done | The representation gap stays: on balanced concepts the α-gate beats the best DNF by 1–7 points under local search too, and cube search confirms E4T. Local search learns better DNFs (n = 6 test error 0.25 % against 2.8 %), X5 recovered the planted wide α-gate less often than the gradient (0.37 against 0.53), but this was a restart flaw: with gate-kick restarts the memo's pilot recovers 140 of 140 balanced gates against the gradient's 121 (F1 reruns it) |
-| X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
-| X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
+| X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds); 18 numeric sets rerun with train-only binning (audit) | Done | Significant at the dataset level, also after the audit rerun and with monks counted once: α-gates from itemsets +1.4 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 27/3/7); depth-3 trees with m-of-n tests +3.0–3.2 (p ≤ 0.005, P_better ≥ 0.96). Gradient-itemset trees +1.0, no longer significant (p = 0.056). At fixed k / depth only, with more literals; F7 removes the gains at equal size |
+| X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start. *Audit A9:* over the same mined candidates local search still beats B&B on 6 of 14 sets and never loses (−63 to −75 bits on average); the wider language adds 29–46 bits more |
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
 | X9 | Column-generation LP lower bound, 0-1 loss | 13 CP4IM × K ∈ {3, 5, 10} × agg/disagg (78 runs, ≤ 4 h) | Done (disagg rerun after a second pricing fix) | Every bound from the fixed driver, which passes the brute-force check (0 violations on 603 tiny instances; the old driver certified 15 bounds above the optimum). K = 5: non-zero on 8 of 13 sets, above Gurobi's global bound on 7 (spli 219 / 492, soyb 12 / 16, ttt 33 / 92, vote 5 / 7); K = 3 proves vote optimal (11). Weakens with K; no convergence in 4 h on audi, aust, hecl, krkp |
 | F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
@@ -783,8 +783,8 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
 | F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs) | Done | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5); X1 3 / 30 / 5 configurations, losses ≤ 0.1 %, and it escapes the poker RL trap (−4 %). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
 | F6 | The gradient's best chance: hard planted DNFs up to 10⁶ rows (memo 3) | 2 families (10 terms of 8–10 items) × 6 N (3,200 to 10⁶) × noise 0 / 5 % × 5 instances; grad-k, grad-2k (pruned), hybrid, descent at equal CPU time | Done | Hybrid reaches the planted error on 120 of 120, grad-2k 111, grad-k 15, descent 0. Per instance the hybrid ties or beats grad-2k (9 / 111 / 0) and is several times faster (10⁶ rows: 54–389 s against 775–1,070 s). The relaxation beats only the descent alone |
-| F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.2 to +0.9, medians 0, P(ROPE) ≥ 0.98). Tuned rules: RL gates no gain (median 0); CL gates +2.3 (p = 0.012) but median +0.3, twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
-| Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Fixes and recomputations done; reruns running (A3: X6, F7, F4 thresholds on 18 X6 datasets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. See "Audit of 28 December 2026" |
+| F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs); 18 numeric X6 sets rerun with train-only binning (audit) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.3 to +1.2, medians 0, P(ROPE) ≥ 0.99). Tuned rules: RL gates no significant gain (+1.4, p = 0.07, median +0.2); CL gates +2.2 (p = 0.012) but median +0.1, over twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
+| Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -1004,28 +1004,40 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Tests.* Over datasets: Wilcoxon signed-rank, and the Bayesian signed-rank test with a ROPE of ±1 point.
 
 **Results** (`summary/X6.md`).
+- *Rerun after the audit (A3).* The 24 OpenML sets had been binarised on the whole table before the CV split. The 18 with numeric features were rerun with the encoder fit on each training fold only (`omegaps_relax/encode.py`), for both the E14 and the E6d arms. The 6 purely nominal ones (monks1–3, car, balance, spect) get the same items on every fold and keep their runs, as do the 13 CP4IM sets. Pre-audit values are in brackets where they changed.
 
 | comparison | datasets | Δ acc. (mean) | Δ acc. (median) | W / T / L | p | P(better) | literals |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| CL α-gates from itemsets vs itemsets | 37 | +1.48 | +0.96 | 24 / 6 / 7 | < 0.001 | 0.81 | 20.6 vs 15.9 |
-| CL α-gates from scratch vs itemsets | 37 | +1.92 | +1.03 | 22 / 2 / 13 | 0.014 | 0.99 | 60.4 vs 15.9 |
-| RL α-gates from itemsets vs itemsets | 37 | +1.59 | +0.53 | 26 / 3 / 8 | < 0.001 | 0.67 | 16.1 vs 11.5 |
-| RL α-gates from scratch vs itemsets | 37 | +1.83 | +1.54 | 23 / 1 / 13 | 0.030 | 0.99 | 38.3 vs 11.5 |
-| tree: items + gradient itemsets + m-of-n vs items | 37 | +3.47 | +1.69 | 26 / 3 / 8 | < 0.001 | 0.99 | 71.9 vs 6.2 |
-| tree: items + m-of-n vs items | 37 | +3.23 | +1.69 | 25 / 2 / 10 | 0.001 | 0.97 | 75.5 vs 6.2 |
-| tree: items + gradient itemsets vs items | 37 | +1.12 | +0.28 | 21 / 2 / 14 | 0.042 | 0.58 | 20.1 vs 6.2 |
+| CL α-gates from itemsets vs itemsets | 37 | +1.44 (+1.48) | +0.85 (+0.96) | 24 / 6 / 7 | < 0.001 | 0.79 | 20.6 vs 15.8 |
+| CL α-gates from scratch vs itemsets | 37 | +1.91 (+1.92) | +1.52 | 22 / 2 / 13 | 0.009 | 0.99 | 60.0 vs 15.8 |
+| RL α-gates from itemsets vs itemsets | 37 | +1.63 (+1.59) | +0.65 (+0.53) | 27 / 3 / 7 | < 0.001 | 0.71 | 16.2 vs 11.5 |
+| RL α-gates from scratch vs itemsets | 37 | +1.69 (+1.83) | +1.48 | 23 / 1 / 13 | 0.035 | 0.99 | 38.8 vs 11.5 |
+| tree: items + gradient itemsets + m-of-n vs items | 37 | +3.19 (+3.47) | +1.47 (+1.69) | 25 / 3 / 9 | 0.002 | 0.98 | 71.1 vs 6.2 |
+| tree: items + m-of-n vs items | 37 | +3.00 (+3.23) | +1.59 | 24 / 2 / 11 | 0.005 | 0.96 | 75.7 vs 6.2 |
+| tree: items + gradient itemsets vs items | 37 | +1.05 (+1.12) | +0.22 | 21 / 3 / 13 | **0.056** (0.042) | 0.42 | 20.2 vs 6.2 |
 
-- *New datasets alone.* The 24 new datasets confirm every result: CL +1.66 (p = 0.001), RL +1.64 (p = 0.001), m-of-n trees +4.0 (p ≤ 0.002).
-- *Medians and size (memo 3).* The median gains are about half the means: 1.0 point for CL, 0.5 for RL and 1.7 for m-of-n trees. A few threshold-like datasets lift the means. Every gain has a size cost:
-  - m-of-n trees use 72–76 literals against 6.2;
+- *New datasets alone.* The 24 new datasets confirm the gate results: CL +1.60 (p < 0.001), RL +1.70 (p < 0.001), m-of-n trees +3.6 to +3.7 (p ≤ 0.007).
+- *Related datasets (audit A11).* monks1–3 share one feature domain. Counting them as one unit (35 units):
+  - CL gates from itemsets: +1.33 (p < 0.001).
+  - RL gates from itemsets: +1.56 (p < 0.001).
+  - m-of-n trees: +2.59 (p = 0.004).
+  - Gradient-itemset trees: +0.89 (p = 0.08).
+
+  Without monks at all (34 units), the gate and m-of-n results stay significant (p ≤ 0.013).
+- *Duplicate rows (audit A11).* Many held-out rows have the same binned feature vector and label as a training row (for example banknote and phoneme). This is a sampling property of these datasets, not a leak, but the tests do not measure generalisation to new feature combinations.
+- *Medians and size (memo 3).* The median gains are about half the means: 0.85 point for CL, 0.65 for RL and 1.5 for m-of-n trees. A few threshold-like datasets lift the means. Every gain has a size cost:
+  - m-of-n trees use 71–76 literals against 6.2;
   - CL gates from scratch use 60 against 16;
-  - only gates grown from itemsets stay close in size (CL 20.6 against 15.9; RL 16.1 against 11.5).
-- *Where the gains are.* The largest gains are on threshold-like concepts: monks2 (+7.8 CL; +26 points for m-of-n trees), balance (+5.5 / +6.9), spli (+5.0 / +12.3), sonar and car.
-- *Where α-gates lose.* Pima (−1.5 CL), ilpd (−0.7 RL), and a few CP4IM sets by up to 0.5 point.
+  - only gates grown from itemsets stay close in size (CL 20.6 against 15.8; RL 16.2 against 11.5).
+- *Where the gains are.* The largest gains are on threshold-like concepts, all nominal or CP4IM data and so unaffected by the rerun:
+  - CL: monks2 +7.8, balance +5.5, spli +5.0;
+  - RL: spli +12.3, balance +6.9, monks2 +5.4, car +5.2;
+  - m-of-n trees: monks2 +26, balance +20, ttt +17.5, monks1 +15.
+- *Where α-gates lose.* pima (−0.8 CL), blood (−0.4 CL), ilpd and spect (−0.4 / −0.5 RL), and a few CP4IM sets by up to 0.5 point.
 
-**Finding.** With 37 datasets, α-gates and m-of-n tests give significant dataset-level gains at a fixed number of patterns or depth. They are +1.5 to 1.9 points for α-gate rules (medians 0.5–1.5) and +3.2 to 3.5 for depth-3 trees (median 1.7), always with more literals. F7 tests them at equal size with tuned k. The Bayesian test puts 0.67–0.99 of the mass on a gain larger than 1 point. Two caveats remain.
-1. E14 fixes k. X4 found no gain from gates on the 13 CP4IM sets once k and λ are tuned by inner CV.
-2. The m-of-n trees use about 12 times more literals than item trees (72–76 against 6), because each test is a gate over many items.
+**Finding.** With 37 datasets, α-gates and m-of-n tests give significant dataset-level gains at a fixed number of patterns or depth. This survives the audit rerun with training-only binning and counting monks as one unit. The gains are +1.4 to 1.9 points for α-gate rules (medians 0.65–1.5) and +3.0 to 3.2 for depth-3 trees (medians about 1.5), always with more literals. Trees over gradient itemsets alone are no longer significantly better than item trees (p = 0.056). F7 tests the gates at equal size with tuned k. Two caveats remain.
+1. E14 fixes k. X4 and F7 find no gain from gates once k and λ are tuned, except for concept learning on threshold-like data.
+2. The m-of-n trees use about 12 times more literals than item trees (71–76 against 6), because each test is a gate over many items. Under a shared literal limit they tie (F7).
 
 The claim that can be made is "gates are significantly more accurate at a fixed number of patterns or a fixed depth", not "at equal size".
 
@@ -1042,6 +1054,9 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
   - ls: local search on the refitted score from a random list, 60 s, 10 seeds.
   - lifted: gradient on the lifted F(θ, q), then T1 at fixed q, refit q, polish, ILS; 60 s in total, 10 seeds.
   - greedy+ls: local search from the greedy list.
+  - lsc-t and greedy+lsc-t (*added after the audit, A9*): local search whose rules must all be mined candidates of greedy-t / bb-t (`mdl.CandLocalSearch`). One version starts from a random list (10 seeds), the other from the greedy list. Each gets 60 s, mining time included.
+    - Why: ls searches every conjunction, while greedy and B&B only see the mined itemsets, so the earlier comparison mixed search and language.
+- *The score* is a reconstruction of the DS 2018 criterion, not the original code.
 
 **Results** (`summary/X7.md`).
 - *Local search against the DS 2018 searches.*
@@ -1049,9 +1064,22 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
   - Greedy and B&B reach it on 5–7 datasets, with 110–129 excess bits.
   - The largest gains are mush (856 → 168 bits), krkp (920 → 451), ttt (651 → 520 in median, 450 for the best seed), spli (915 → 844) and soyb (274 → 235).
   - B&B proves optimality only on zoo within 600 s; on the other sets it is cut off.
+- *Same candidates (audit A9): search or language?* Restricted to exactly the itemsets greedy and B&B use, local search (median over 10 seeds, 60 s) still beats B&B's 600 s list.
+
+  | t | lsc vs greedy | lsc vs B&B | mean gain over B&B | full language vs lsc | mean extra gain |
+  | --- | --- | --- | --- | --- | --- |
+  | 0.05 | 7 better / 7 equal / 0 worse | 6 / 8 / 0 | −75 bits | 4 / 9 / 1 | −29 bits |
+  | 0.10 | 8 / 6 / 0 | 6 / 8 / 0 | −63 bits | 7 / 7 / 0 | −46 bits |
+
+  - mush shows both parts: 856 bits for greedy and B&B, 324 for local search over the same 5 % candidates, 168 over all conjunctions. krkp: 920 → 758 → 451.
+  - On ttt the restricted search is better than the unrestricted one (450 against 520 bits): the smaller space is easier to search in 60 s.
+  - On zoo, the one set where B&B proves optimality over its candidates, local search matches it.
 - *The lifted chain.* T1 rounding never exceeds F(θ), and refitting q never exceeds T1, on all 14 datasets and all seeds (the chain of Prop. 4). But the gradient alone stays near the empty list on the hard sets (after polish: mush 1,085 bits, krkp 864) and ILS does the rest. After 60 s the lifted start ties the random start on all 14 datasets.
 
 **Finding.** Prop. 4 works as stated: the lifted relaxation is exact and T1 rounding never loses. On MDL rule lists, though, the gradient adds nothing over a random start. Local search on the refitted score beats the DS 2018 greedy and B&B searches by a wide margin within one minute.
+- *After the audit,* the comparison over identical candidates shows that most of that margin is search: about 60–75 of the 110–129 excess bits.
+- The rest comes from the wider language (longer and rarer conjunctions): another 30–45 bits.
+- B&B's "optimal" lists are optimal only over the candidates, and only proved on zoo.
 
 ### X8 — CNF, scoring systems and learned thresholds
 
@@ -1260,11 +1288,11 @@ Problems:
 | --- | --- | --- | --- | --- |
 | CNF rules, k = 5 (13 sets) | cnf-grad 89.63 % (29.4 literals) | cnf-ls 89.08 % (24.0) | +0.55, 7 / 1 / 5, p = 0.48 | 0.95 |
 | scoring systems (13 sets) | score-grad 89.07 % (9.4) | score-ls 88.38 % (9.2); **score-ls-kick 89.23 % (9.2)** | +0.69 against plain; −0.16 against kick, 5 / 0 / 8, p = 0.89 | 0.67; 0.87 |
-| learned thresholds (14 sets) | thr-grad 85.72 % (25.0) | thr-ls 85.52 % (23.3) | +0.20, 7 / 0 / 7, p = 0.55 | 0.99 |
+| learned thresholds (14 sets) | thr-grad 85.55 % (24.4) | thr-ls 85.38 % (23.4) | +0.17, 7 / 0 / 7, p = 0.47 | 0.99 |
 
 - With gate kicks, local search for scoring systems overtakes the gradient variant (89.23 against 89.07 %). For the 0/1 α-gate, kicks change little (87.37 against 87.14 %, ROPE 0.99).
 - The X8 conclusions about the representations hold at equal time:
-  - learned thresholds against quintile items: +1.95, 11 / 0 / 3, p_Holm = 0.049;
+  - learned thresholds against quintile items: +2.04, 11 / 0 / 3, p_Holm = 0.027 (+1.95, 0.049 before the audit). The 140 threshold jobs were rerun with the quintile items fit on each training fold only (audit A3); before, the items arm used bins fit on all rows, while the thresholds were already training-only;
   - scoring systems against the 0/1 gate: about +2 points;
   - scoring systems against rounded LR: about +5.9 points.
 - *Checks:* T1 ended at or below F(θ) in all 400 gradient runs. The CNF/CL duality holds to 4.6e-13.
@@ -1370,31 +1398,36 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
 - *The shared literal limit.* A candidate (depth d, test-size cap s) has at most (2^d − 1)·s literals, and is allowed under a limit L when that bound is ≤ L, for L ∈ {7, 15, 31}. The candidate is chosen by 5-fold inner CV, and the composite tests are rebuilt on every inner training part. So every tree respects the limit by construction, and nothing leaks from the test folds.
 
 **Results** (`summary/F7.md`; over datasets, Wilcoxon with Holm, Bayesian signed-rank with ROPE ±1 point).
+- *Rerun after the audit (A3).* The 18 X6 datasets with numeric features are now binarised on each training part only, inner CV parts included. The 13 CP4IM sets and the 6 purely nominal X6 sets (monks1–3, car, balance, spect) get the same items either way and keep their runs. The pre-audit values are given in brackets where they changed.
 
 | comparison | mean Δ | median Δ | W / T / L | p | P(ROPE) / P(better) | literals |
 | --- | --- | --- | --- | --- | --- | --- |
-| CL gates vs CL itemsets, both tuned | +2.30 | +0.28 | 20 / 6 / 11 | 0.012 | 0.42 / 0.58 | 32.8 vs 15.1 |
-| … without monks2 and balance (35) | +1.20 | — | 18 / 6 / 11 | 0.033 | 0.64 / 0.36 | |
-| … CP4IM only (13) | +0.97 | — | 5 / 4 / 4 | 0.45 | | |
-| RL gates vs RL itemsets, both tuned | +1.17 | +0.00 | 18 / 3 / 16 | 0.28 | 0.93 / 0.07 | 28.8 vs 13.1 |
-| tree, mofn vs items, L = 7 | +0.24 | 0 | 2 / 32 / 3 | 0.71 | 1.00 / 0.00 | 4.4 vs 4.3 |
-| tree, mofn vs items, L = 15 | +0.28 | 0 | 5 / 27 / 5 | 0.96 | 1.00 / 0.00 | 7.1 vs 7.0 |
-| tree, mofn vs items, L = 31 | +0.94 | 0 | 8 / 19 / 10 | 0.67 | 1.00 / 0.00 | 10.8 vs 9.9 |
-| tree, mofn vs sets, L = 31 | +0.57 | 0 | 13 / 10 / 14 | 0.34 | 0.98 / 0.00 | 10.8 vs 10.8 |
+| CL gates vs CL itemsets, both tuned | +2.23 (+2.30) | +0.09 (+0.28) | 20 / 8 / 9 | 0.012 | 0.50 / 0.50 | 35.5 vs 15.2 |
+| … without monks2 and balance (35) | +1.13 (+1.20) | — | 18 / 8 / 9 | 0.033 | 0.72 / 0.28 | |
+| … CP4IM only (13, unchanged) | +0.97 | — | 5 / 4 / 4 | 0.45 | 0.88 / 0.12 | |
+| RL gates vs RL itemsets, both tuned | +1.37 (+1.17) | +0.17 (0) | 22 / 3 / 12 | 0.074 (0.28) | 0.89 / 0.11 | 28.6 vs 13.3 |
+| … without monks2 and balance (35) | +0.40 | — | 20 / 3 / 12 | 0.18 | 0.98 / 0.02 | |
+| tree, mofn vs items, L = 7 | +0.25 | 0 | 2 / 32 / 3 | 0.71 | 1.00 / 0.00 | 4.4 vs 4.4 |
+| tree, mofn vs items, L = 15 | +0.34 (+0.28) | 0 | 6 / 27 / 4 | 0.58 | 1.00 / 0.00 | 7.3 vs 7.3 |
+| tree, mofn vs items, L = 31 | +1.16 (+0.94) | 0 | 13 / 18 / 6 | 0.15 (0.67) | 1.00 / 0.00 | 10.7 vs 10.2 |
+| tree, mofn vs sets, L = 31 | +0.74 (+0.57) | 0 | 13 / 12 / 12 | 0.71 | 0.99 / 0.00 | 10.7 vs 11.0 |
 
-- *Tuning matters more than gates.* Inner CV adds 1.0–1.8 points to every family (for example CL itemsets 84.9 → 85.9 %, p = 0.009). For gates it also cuts the size from 112 literals to 29–33: local search from scratch with λ = 0 grows wide gates.
+- *Tuning matters more than gates.* Inner CV adds 1.0–1.7 points to every family (for example CL itemsets 84.8 → 85.8 %, p = 0.008). For gates it also cuts the size from 112 literals to 29–36: local search from scratch with λ = 0 grows wide gates.
 - *CL gates keep a gain, at twice the size.*
-  - The gain is concentrated in threshold-like concepts: monks2 +28, balance +15, car +6.9, spli +6.2, heart-statlog +5.9.
-  - It is small elsewhere: the median is +0.28, and the largest losses are pima −1.8 and ilpd −1.2.
+  - The gain is concentrated in threshold-like concepts: monks2 +28, balance +15, sonar +8.6, car +6.9, spli +6.2.
+  - It is small elsewhere: the median is +0.09, and the largest losses are ilpd −4.1, ionosphere −1.2 and breast-w −0.9.
   - On the 13 CP4IM sets it is not significant (+0.97, p = 0.45), which confirms X4.
-- *RL gates bring nothing once tuned:* median 0, P(ROPE) 0.93.
-- *At equal size, m-of-n tests do not help trees.* Under every limit, mofn ties items and sets (medians 0, P(ROPE) ≥ 0.98). Inner CV picks an m-of-n test in only 6 % (L = 7), 9 % (L = 15) and 17 % (L = 31) of the trees. X6's +3.2 points for m-of-n trees came from their 72–76 literals.
+- *RL gates bring nothing significant once tuned:* +1.37, p = 0.074, P(ROPE) 0.89. Without monks2 and balance: +0.40, P(ROPE) 0.98.
+- *At equal size, m-of-n tests do not help trees.* Under every limit, mofn ties items and sets (medians 0, P(ROPE) ≥ 0.99, p ≥ 0.15). Inner CV picks an m-of-n test in only 6 % (L = 7), 8 % (L = 15) and 15 % (L = 31) of the trees. X6's +3.2 points for m-of-n trees came from their 71–76 literals.
+- *Size as deployed (audit A7).* The rerun jobs also record every active pattern of the returned model, including rules that decide no training row.
+  - On 478 tuned models, this deployed size differs from the counted size in 0.8 % (CL gates) to 1.7 % (RL gates) of the models.
+  - Means: 39.1 against 38.6 literals for CL gates, 31.6 against 31.4 for RL gates; no change for itemsets.
 
-**Finding.** Gates may not claim a general accuracy gain.
+**Finding.** Gates may not claim a general accuracy gain. This is unchanged by the audit rerun.
 - *At equal size, none:* trees with m-of-n tests tie item trees under shared literal limits.
-- *With tuned k, a small one:* for rule lists none; for concept learning a significant mean gain (+2.3, p = 0.012) but a median of +0.3. That gain comes from threshold-like concepts and costs twice the literals.
+- *With tuned k, a small one:* for rule lists none significant; for concept learning a significant mean gain (+2.2, p = 0.012) but a median of +0.1. That gain comes from threshold-like concepts and costs over twice the literals.
 
-The defensible claim is about representation. A single gate expresses threshold concepts that DNFs need many terms for (E4T, X5), and this is where the accuracy gains are (monks2, balance, car). Gates are not more accurate on typical tabular data.
+The defensible claim is about representation. A single gate expresses threshold concepts that DNFs need many terms for (E4T, X5), and this is where the accuracy gains are (monks2, balance, car). Gates are not more accurate on typical tabular data. The monks2 and balance gains are on nominal data, so the audit's binning issue cannot have produced them.
 
 ## Audit of 28 December 2026: what changed
 
@@ -1409,15 +1442,15 @@ Below, each finding with what was done and what it changes.
 | --- | --- | --- | --- |
 | A1 | X9 verifier printed violations but exited 0; the cover-quotient master was not stated | `x9_verify`, `x0_ls_check` and `e0_crosscheck` now exit 1 on any violation (the old X9 driver now fails); the quotient is stated in X9 | None: the rerun bounds pass (0 violations) |
 | A2 | X2 / F1: on 10 α circuits the gradient start alone took 150–2,500 s, so 273 X2 and 261 F1 runs ended after the 150 s deadline | Recomputed at a strict 150 s (`err_150s`) on circuits where every gradient run started in time | X2: gradient vs random 1 / 52 / 2 on 55 circuits, not "12 losses, 1 win". The 10 others are a timing failure, and the gradient still ends worse there. F1's new best errors all come from runs within 150 s |
-| A3 | X6 / X8 / X1 real data binarised (quintiles, categories, support filter) on the whole table before splitting | `omegaps_relax/encode.py`: encoder fit on training rows only, inner CV parts encoded on their own. Fit on all rows it reproduces `data/x6/*.dat` bit for bit. Rerun on the 18 X6 datasets whose items change: X6, F7, F4 thresholds | **Rerun in progress** (see below). The 6 purely nominal datasets (monks1–3, car, balance, spect) get the same items on every fold, so their results stand, including F7's monks2 / balance gains. CP4IM is a fixed pre-binarised benchmark and unaffected. X1 test accuracy is now labelled descriptive (X1's claims are about training error) |
+| A3 | X6 / X8 / X1 real data binarised (quintiles, categories, support filter) on the whole table before splitting | `omegaps_relax/encode.py`: encoder fit on training rows only, inner CV parts encoded on their own. Fit on all rows it reproduces `data/x6/*.dat` bit for bit. Rerun on the 18 X6 datasets whose items change: X6, F7, F4 thresholds | **Rerun done; no conclusion changes.** X6: gates +1.44 / +1.63 (CL / RL), m-of-n trees +3.19, all p ≤ 0.005; gradient-itemset trees drop to p = 0.056. F7: tuned CL gates +2.23 (p = 0.012, median +0.09), RL +1.37 (p = 0.07), trees tie at every limit. F4: thresholds against items +2.04 (p_Holm 0.027). The 6 purely nominal datasets and CP4IM are unaffected. X1 test accuracy is labelled descriptive |
 | A4 | E6d: the m-of-n configuration also enlarges the hard-pattern pool; fold-level p-values used as if independent | Text corrected; dataset-level p-values quoted | "best tree" is descriptive (dataset-level p = 0.57); F7 is the controlled comparison, and there gates tie |
 | A5 | E6d cutoff means compare different fold sets | Matched-fold numbers added | 88.65 % against 88.64 % on 122 matched folds |
 | A6 | E5 / E6 omegaps fold accuracies divided by round(N / 10); X4 checklist 125 of 130 folds | `summarize.py` uses exact fold sizes; E5 / E6 tables regenerated; X4 matched means | Mean accuracies move by −0.08 to −0.16 points; checklist comparison 87.6 against 87.0 on matched folds |
 | A7 | Sizes count only rules active on training data; CART counted path literals | Stated where sizes are compared; F7 now also records the deployed size (rerun datasets) | CART-5 has 16.2 internal tests, not 77.5; our CL / RL sizes are lower bounds on the deployed model |
 | A8 | E13's "64 of 65" is best of 20 runs; 150 s is a soft cap; Gurobi floats compared to integers; X1's grad_full gets B after its fit | Wording corrected (E13, X1); integer rounding of objectives | A median random run matches Gurobi on 57 of 65 (gradient 51); X1's tie favours the gradient |
-| A9 | X7: local search searched the full language, greedy / B&B only mined candidates | New arms `lsc-t` / `greedy+lsc-t`: local search over the *same* candidates, mining time charged | **Rerun in progress** |
+| A9 | X7: local search searched the full language, greedy / B&B only mined candidates | New arms `lsc-t` / `greedy+lsc-t`: local search over the *same* candidates, mining time charged | Over identical candidates local search beats B&B on 6 of 14 and never loses (−63 to −75 bits); the wider language adds 29–46 bits. Most of the gap is search |
 | A10 | E4T: a lower bound is not the observed gap | Wording corrected | Exact representation is impossible with K = 20; the optimum lies between 2.6 % and 16.4 % |
-| A11 | X6: monks1–3 are related; rows duplicated after binning | To be reported with the X6 rerun as a sensitivity analysis (35 units) | Pending |
+| A11 | X6: monks1–3 are related; rows duplicated after binning | Sensitivity analysis in X6 (monks as one unit: 35 units; and without monks: 34) | Gate and m-of-n gains stay significant (p ≤ 0.013); gradient-itemset trees p = 0.08 |
 | B1 | Rust random / prototype patterns and RK moves ignored `--max-items` below 4; warm starts not validated | All generators and RK add / specialise moves respect the cap (the RNG draw is unchanged, so runs with a cap ≥ 4 are bit-identical); a start above the cap is rejected | No experiment used a cap below 4 |
 | B2 | `ScoreLS` crashed on an empty swap pool | Guarded | Edge case only |
 | B3 | Planted-term "recovery" (E9b, F6) is structural, not functional | Stated in F6 | F6's main measure (planted error reached) is unaffected |
@@ -1433,7 +1466,7 @@ Below, each finding with what was done and what it changes.
 1. **The theory holds numerically** (E0, E1, X7, X8).
    - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
    - The "no rounding gap" property belongs to T1 rounding: plain 0.5 thresholding can still lose badly.
-2. **One local search for the whole circuit language decides the final quality** (X1, X2, X7, X8, F1, F2, F5).
+2. **One local search for the whole circuit language decides the final quality** (X1, X2, X7, X8, F1, F2, F5). On MDL rule lists it beats the DS 2018 greedy and branch and bound even when restricted to their own candidate itemsets (X7, audit A9).
    - The search is best-improvement descent with exact move evaluation and restarts.
    - It covers DNF and CNF, rule lists, trees, MDL rule lists, m-of-n gates and scoring systems, on one core and up to 10⁶ rows.
    - Two regimes need two kinds of moves (F2): descent wins on noisy data, Rückert–Kramer's example-driven walk on consistent DNFs.
@@ -1454,10 +1487,10 @@ Below, each finding with what was done and what it changes.
 5. **m-of-n gates are a representation result, not an accuracy result** (E4, E4T, X5, X6, F7).
    - A k-term DNF provably cannot approximate a balanced m-of-n concept well, and the gap stays under local search (X5).
    - On real data, gates help at fixed k or depth (X6). At equal size they do not: trees with m-of-n tests tie item trees under shared literal limits (F7).
-   - With tuned k, the only gain is a mean +2.3 points for concept learning (median +0.3), at twice the literals, from threshold-like concepts (monks2, balance, car).
+   - With tuned k, the only significant gain is a mean +2.2 points for concept learning (median +0.1), at over twice the literals, from threshold-like concepts (monks2, balance, car). These results hold with training-only binning (audit rerun).
 6. **Held-out accuracy is a sanity check, not a selling point** (X4, F7).
    - Tuned local-search rule models reach 90.4–90.6 %, level with RIPPER (90.5) at the same size.
-   - Inner-CV tuning of k and λ adds more (1.0–1.8 points on 37 datasets) than any choice of representation or optimiser.
+   - Inner-CV tuning of k and λ adds more (1.0–1.7 points on 37 datasets) than any choice of representation or optimiser.
 7. **Where exact methods still help** (E6b, X3, E9b).
    - DL8.5 over learned itemsets gives good trees, but not better than over items at equal size (F7).
    - Gurobi from a greedy or local-search start closes small circuits and proves optimality.
