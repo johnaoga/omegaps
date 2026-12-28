@@ -772,6 +772,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
 | F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Claim generality and parity, not a win on DNF |
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
+| F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -1162,6 +1163,33 @@ Problems:
   - The same variants hurt on spli and aust: kick2+rs is worse than base on 41 (circuit, seed) pairs and better on 16 (p = 0.001).
 
 **Finding.** On large data, the plateaus of X1 are escaped by more diversification, best by subsample-then-polish rounds, which also give the best test error. On the small α circuits, diversification helps only where the landscape has a deep trap (ttt); elsewhere the default intensification is better. A portfolio is the practical answer: alternate kick sizes, or run seeds with different settings.
+
+### F4 — X8 at equal time
+
+**Question.** In X8, each gradient variant (exact relaxation, T1 rounding, then local search) led the local-search-only method by 0.4–0.6 points. It also had the fit time on top of the same local-search budget. Is the lead only extra time?
+
+**Setup** (`relax/x8_breadth.py --equal-time`; 400 (dataset, fold) jobs, the X8 folds).
+- *Equal time.* The gradient variant is fitted first and takes T_fit seconds. Then T = max(30 s, T_fit + 10 s). The gradient variant polishes by local search until T. Every local-search method gets T in total, as 3 restarts of T/3.
+- *Gate restarts.* The scoring-system and gate local searches are also run with F1-style gate kicks (*-kick).
+- *Time.* Median T: CNF 30 s, scoring systems 86 s, thresholds 30 s.
+- *Reruns.* 17 jobs ran out of memory at 6 GB (mush, spli); they were rerun at 16 GB, and 8 of them again with 8 h.
+
+**Results** (`summary/F4.md`; test accuracy, mean over datasets; Wilcoxon with Holm correction and a Bayesian signed-rank test with a 1-point ROPE).
+
+| part | gradient variant | local search at equal time | difference | P(within ±1 point) |
+| --- | --- | --- | --- | --- |
+| CNF rules, k = 5 (13 sets) | cnf-grad 89.63 % (29.4 literals) | cnf-ls 89.08 % (24.0) | +0.55, 7 / 1 / 5, p = 0.48 | 0.95 |
+| scoring systems (13 sets) | score-grad 89.07 % (9.4) | score-ls 88.38 % (9.2); **score-ls-kick 89.23 % (9.2)** | +0.69 against plain; −0.16 against kick, 5 / 0 / 8, p = 0.89 | 0.67; 0.87 |
+| learned thresholds (14 sets) | thr-grad 85.72 % (25.0) | thr-ls 85.52 % (23.3) | +0.20, 7 / 0 / 7, p = 0.55 | 0.99 |
+
+- With gate kicks, local search for scoring systems overtakes the gradient variant (89.23 against 89.07 %). For the 0/1 α-gate, kicks change little (87.37 against 87.14 %, ROPE 0.99).
+- The X8 conclusions about the representations hold at equal time:
+  - learned thresholds against quintile items: +1.95, 11 / 0 / 3, p_Holm = 0.049;
+  - scoring systems against the 0/1 gate: about +2 points;
+  - scoring systems against rounded LR: about +5.9 points.
+- *Checks:* T1 ended at or below F(θ) in all 400 gradient runs. The CNF/CL duality holds to 4.6e-13.
+
+**Finding.** The gradient variants' X8 lead was extra time. At equal time, every difference between the gradient variant and local search lies within the 1-point ROPE (probability 0.67–0.99), and none is significant. Local search with gate kicks is at least as good on scoring systems. X8's breadth claim holds, with local search alone: CNF, scoring systems and learned thresholds all run end to end and keep their accuracy.
 
 ## Conclusions
 
