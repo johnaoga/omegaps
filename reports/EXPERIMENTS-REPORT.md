@@ -21,13 +21,13 @@ Every experiment of the plan (E0–E10) was run again on the CECI clusters (lema
 | E5b/c | Checklists, Logic of Hypotheses, DiBRL, RuleNaps | 13 × 10 folds each | Done | One α-gate (k = 1) 88.0 % vs the checklist MIP 87.0 %. LoH 84.8–85.8 %. DiBRL (32+32 units) has the best mean accuracy, 91.1 %, with 2,199 literals. RuleNaps produces no class rule with any setting and is left out (see E5c-R) |
 | E6b | DL8.5 over mined and gradient-learned itemsets | 13 × 10 folds × 5 methods | Done | DL8.5 depth 3 over gradient itemsets: 89.2 % test, above DL8.5 depth 3 (88.1) and level with DL8.5 depth 4 (89.1) |
 | E6c | Controls for the hybrid trees: do they need the gradient itemsets? | 13 × 10 folds × 6 configs | Done | No: the same number of top-gain mined itemsets (support 3 %) gives 89.9 % against 89.2 % (p = 0.62). Gradient itemsets beat items alone and random itemsets of the same sizes (fold-level p = 0.011 and 0.001) |
-| E6d | Positioning experiments for the hybrid trees (FRINGE, MMRFS, guarantee, m-of-n tests, support, bounds) | 13 × 10 folds × 18 configs | Done | Items + gradient itemsets + learned m-of-n gates: 90.5 % at depth 3, the best tree (+1.4 over itemsets alone; +0.7 over top-gain mining, fold-level p = 0.048). Itemsets alone beat FRINGE but only match MMRFS (90.1 %). The guarantee holds wherever DL8.5 finishes, and is loose |
+| E6d | Positioning experiments for the hybrid trees (FRINGE, MMRFS, guarantee, m-of-n tests, support, bounds) | 13 × 10 folds × 18 configs | Done | Items + gradient itemsets + learned m-of-n gates: 90.5 % at depth 3, the best tree (+1.4 over itemsets alone; +0.7 over top-gain mining, fold-level p = 0.048, dataset-level p = 0.57: not significant). *Audit A4:* the m-of-n configuration also adds extra hard circuit patterns (its pool is larger on 58 of 130 folds), so the gain is not isolated to non-AND gates. Itemsets alone beat FRINGE but only match MMRFS (90.1 %). The guarantee holds wherever DL8.5 finishes, and is loose |
 | E7b | Augmented Lagrangian and repair for min-size clustering | 117 settings × 5 seeds × 2 | Done | The repair step makes every setting feasible; the augmented Lagrangian itself adds nothing over the Lagrangian |
 | E9b | Train K > 5 patterns, prune to 5 | 7 N × 2 tasks × 3 K × 3 seeds | Done | K = 10 or 20 then pruning recovers all 5 planted terms in all 3 seeds on 27 of 28 settings (K = 5 directly: 3 of 14) |
 | E10h | Hybrid relaxation on held-out data | 2,600 | Done | Hybrid = exact on test accuracy; better than weighted threshold for cl (+0.57, p = 0.004) |
 | E11 | Is the relaxation needed? | 65 circuits × 5 starts × 10–100 seeds | Done | Per start, the gradient is best (large data: 4.1 % vs 5.8 % from random). 100 random restarts with swap moves, cheaper than 10 gradient runs, are as good |
 | E12 | Size against accuracy | 3 tasks × 5 k × 13 × 10 folds × 5 seeds | Done | Accuracy rises with k up to 5 (cl 81.8 → 88.3 %), then by about 1 point to k = 10. Only cl with k = 1 is on the accuracy/literals Pareto front |
-| E13 | Stronger local search (swaps, permutations, ILS) | 65 × 2 starts × 10 seeds | Done | 150 s of ILS beats or ties Gurobi (20 min) on 64 of 65 circuits, strictly better on 31; reaches 20 of Gurobi's 21 proved optima |
+| E13 | Stronger local search (swaps, permutations, ILS) | 65 × 2 starts × 10 seeds | Done | The best of the 20 ILS runs (10 seeds × 2 starts, 150 s each) beats or ties Gurobi (20 min) on 64 of 65 circuits, strictly better on 31; reaches 20 of Gurobi's 21 proved optima. *Audit:* one median random run beats or ties it on 57, one median gradient run on 51; the 150 s is a soft cap (the gradient fit and final polish are not stopped at it) |
 | E14 | Why do α-gates help cl but not rl? | 13 × 2 tasks × 3 variants × 5 seeds × 10 folds | Done | Started from the itemset model, α-gates improve both train and test, for cl and rl; from scratch they use 3–4× more literals |
 | Bounds | Why the MIP bound is 0; certificates and an imposed lower bound | 65 + 50 + 31 Gurobi | Done | The LP relaxation reaches 0 errors with every selection at ½; the only non-zero bounds are mostly the trivial duplicate-row bound. An imposed decomposition bound proves no new optimum; cutoff tests decide 1 of 31 (a 0-error model for hecl rl-soft) |
 
@@ -315,7 +315,7 @@ omegaps greedy and HiGHS CV rows (5 min per fold) come from `e56_exact`. For the
 **Question.** How does the exact relaxation with block rounding and polish compare with BMF heuristics and solvers?
 
 **Setup.**
-- Settings: 13 datasets (data matrix with the labels) × k ∈ {2, 5, 10} = 39.
+- Settings: 13 datasets × k ∈ {2, 5, 10} = 39. *Audit:* the factorised matrix is the item matrix without the class label (e.g. audi 216 × 148), not "with the labels". Every method uses the same matrix.
 - Gradient: exact relaxation, block-coordinate T1 rounding and block polish; best of 5 seeds.
 - ASSO: best τ, with and without the same polish.
 - omegaps greedy: 1 h, plus a 4,000 s guard.
@@ -439,7 +439,7 @@ These experiments answer the questions the first round left open. Their tables a
 δ values; E4 columns convert E4's noise-free test error, best over k. All 30 (n, m) pairs are in `summary/E4_theory.md`.
 
 **Findings.**
-1. **The gap is mostly representational.** For n = 10 and 14 at balanced m, even the best 20-term DNF found on the exact distribution disagrees with the target on 7–17 % of inputs, and E4's learned DNFs are only 2–4 points worse than that. No DNF learner with 20 terms could close the gap.
+1. **The gap is mostly representational.** For n = 10 and 14 at balanced m, even the best 20-term DNF found on the exact distribution disagrees with the target on 7–17 % of inputs, and E4's learned DNFs are only 2–4 points worse than that. *Audit A10:* this does not follow. The proved lower bound at n = 14, m = 7, K = 20 is about 2.6 %, against 16.4 % for the best DNF found, and the true optimum lies somewhere in between. What is proved: exact representation needs C(n, m) terms, and every K-term DNF has an approximation gap of at least the bound. Also, E4 / X5 chose the DNF's k on held-out data, an oracle comparator that favours the DNF.
 2. **For n = 6 the gap is a learning gap.** An exact 20-term DNF exists (C(6, 3) = 20), yet E4's DNFs stay up to 9.6 points off. With 6 relevant bits and finite samples, the DNF learner does not find it.
 3. **The extremes tie for a reason.** When C(n, m) ≤ k, or the m-slice has little mass, a k-term DNF is (almost) exact, so the α-gate has nothing to gain.
 
@@ -497,6 +497,9 @@ These experiments answer the questions the first round left open. Their tables a
 | cl-soft (α-gates) | 87.9 / 21.2 | 88.4 / 38.4 | 88.6 / 53.5 | 89.6 / 74.1 | 89.6 / 107.4 |
 
 Baselines for comparison: CORELS 86.9 / 4.5, checklist 87.0 / 8.1, BRS 90.0 / 12.0, RIPPER 90.5 / 16.3, CART-5 89.7 / 77.5.
+- *Audit A7, how CART is counted.* CART's 77.5 counts literals along every root-to-leaf path, so shared tests count many times. As a tree it has 17.2 leaves = 16.2 internal tests.
+- *Audit A7, how our models are counted.* Our CL and RL sizes count only rules that cover or decide a training row, but the deployed model keeps every rule, and a rule dead on the training data can still fire on test rows. These sizes are therefore lower bounds on the deployed model.
+- *Effect.* LS-RL-CV's 14.1 literals are modestly below CART-5's 16.2 tests, not 5.5 times smaller.
 
 **Findings.**
 1. **Accuracy saturates at k ≈ 5.** Going from 5 to 10 terms adds about 1 point for cl and 0.6 for rl.
@@ -517,7 +520,7 @@ Baselines for comparison: CORELS 86.9 / 4.5, checklist 87.0 / 8.1, BRS 90.0 / 12
 65 circuits × {gradient, random} start × 10 seeds, 150 s per run in total. Best of 10 seeds.
 
 **Results** (full table `summary/E13.md`):
-- ILS reaches **Gurobi's 20-minute error or better on 64 of 65 circuits** and is strictly better on 31. The exception is soyb cl-soft (7 against Gurobi's proved 5).
+- The best of the 20 ILS runs reaches **Gurobi's 20-minute error or better on 64 of 65 circuits**, and is strictly better on 31. *Audit:* this is best-of-20 against one solver run. A median single random run reaches it on 57 and a median gradient run on 51, after Gurobi's float objectives are rounded to integer errors (lymp RL 5.999999 and prtu CL 33.999997 are ties). The exception is soyb cl-soft (7 against Gurobi's proved 5).
 - It reaches **20 of the 21 optima Gurobi proved**; the plain E2 pipeline reached 9.
 - Examples: hecl rl-soft 17 → 1 (Gurobi 2), hecl cl-soft 19 → 1 (Gurobi 4), aust rl-soft 52 → 20 (Gurobi 41), ttt rl-soft 164 → 13 (Gurobi 97), mush rl 80 → 0 (Gurobi 3,696).
 - Gradient start against random start (after ILS): gradient better or equal on 55 of 65. Random is better on 10, mostly α-gate rule lists on large data (krkp rl-soft 13 against 115).
@@ -668,12 +671,16 @@ DL8.5 uses a gradient itemset in 75 % (depth 2) and 57 % (depth 3) of its intern
 - G against FRINGE: +0.6 (DL8.5 proposer, fold-level p = 0.010) and +0.7 (CART proposer, p = 0.07). G against MMRFS: −0.9 (p = 0.73).
 - G + m-of-n gates against G: +1.4 (fold-level p = 0.009); against top-gain mining +0.7 (fold-level p = 0.048, dataset-level 0.57); against MMRFS +0.5 (fold-level p = 0.09). m-of-n gates fill 35 % of its nodes. Gains on ttt (69.7 items → 80.0 G → 87.3) and hepa (75.2 → 84.6); losses on lymp and prtu.
 - Depth: items + G gives 89.2 / 89.7 / 88.4 % at depth 3 / 4 / 5, items alone 88.1 / 89.2 / 87.6 %. spli times out at depth 4 and 5 on every fold (its depth-5 trees fall to 82–84 %), aust at depth 5.
-- **Guarantee:** at depth 5 the tree has no more training errors than the best circuit on 122 of 130 folds (mean 4.0 against 37.5 on the 12 datasets without spli; 57 % of trees at 0). The 8 exceptions are spli folds that timed out (440 against 269 errors). With the circuit's error as upper bound the solver returns no tree on those folds. Same for α-gate circuits with m-of-n columns: 120 of 130 found, all within the bound (spli: none found).
+- **Guarantee:** at depth 5 the tree has no more training errors than the best circuit on 122 of 130 folds (mean 4.0 against 37.5 on the 12 datasets without spli; 57 % of trees at 0). The 8 exceptions are spli folds that timed out (440 against 269 errors). With the circuit's error as upper bound the solver returns no tree on those folds. *Audit A5:* compare on matched folds. On the 122 folds where both runs return a tree, test accuracy is 88.65 % without the cutoff and 88.64 % with it (121 ties). The unconditional means in `summary/E6D.md` mix tree quality with coverage, because the 8 missing folds are all spli (84.1 % unrestricted). The cutoff is an incumbent bound, not a warm start. Same for α-gate circuits with m-of-n columns: 120 of 130 found, all within the bound (spli: none found).
 - **Minimum leaf support** 1 / 5 / 10: 89.2 / 89.1 / 88.5 % for items + G, 88.1 / 88.7 / 88.8 % for items.
 - **Upper bound:** no speed-up (median time ratio 1.00 at depth 4 and 5). **Duplicate columns:** 10.8 removed per fold, explored lattice −5 % at depth 4, time unchanged (ratio 0.99). No learned tree contains a test implied by an ancestor (0 of 5,292 tests at depth 3–5).
 
 **Findings.**
-1. **The hybrid's distinct contribution is m-of-n tests.** With them it gives the best trees (90.5 % at depth 3, above items or itemsets at depth 4). With itemsets alone it beats FRINGE but is only level with MMRFS and top-gain mining.
+1. **The hybrid's distinct contribution is m-of-n tests.** With them it gives the best trees (90.5 % at depth 3, above items or itemsets at depth 4).
+   - *Audit A4:* the feature pools are not matched. grad-mofn-d3 adds G′ (G plus separately trained hard circuit patterns, AND gates included) and M, and its hard pool is larger on 58 of 130 folds.
+   - On the 72 folds with an unchanged hard pool the gain is still +2.35 points (descriptive).
+   - At the dataset level none of these gains is significant (p = 0.57 against top-gain, 0.15 against G).
+   - F7 is the controlled version: equal literal limits and matched families. There m-of-n trees tie item trees. With itemsets alone it beats FRINGE but is only level with MMRFS and top-gain mining.
 2. **The guarantee holds but is loose,** and it is about existence: a timed-out search can miss it unless the circuit's error is passed as a bound.
 3. **Neither minimum leaf support nor circuit bounds nor duplicate removal changes much** at depth ≤ 5 on these datasets. The m-of-n trees are large (61 literals), so a size penalty on the m-of-n tests is the next step.
 
@@ -761,10 +768,10 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 
 | # | Question | Runs | Status | Main finding |
 | --- | --- | --- | --- | --- |
-| X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At equal CPU time, random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
-| X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. Swaps help on α circuits (13 wins, 13 ties of 26) and hardly elsewhere (3 of 39, p = 0.25). Plain flips beat Rückert–Kramer exactly as often as the full move set does (23 of 39 itemset circuits, no loss), so the win comes from best-improvement descent with restarts, not from swaps. On k-term DNF, their own problem, it is only 4 wins and 9 ties (p = 0.12; see F2). The α-gate results are revised by F1 (gate restarts). X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
+| X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At the same local-search budget B (the gradient pipelines get their fit on top; audit A8), random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
+| X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). *Audit correction:* the gradient start did not respect the budget. On 10 α circuits of the five largest datasets it took 150–2,500 s before local search began. At a strict 150 s, on the 55 circuits where every gradient run started in time, it ties random (1 / 52 / 2 with full moves, 3 / 50 / 2 with swaps). On the other 10 it ends worse than random even with the extra time (the earlier "12 losses, p = 0.003" mixed the two). Swaps help on α circuits (13 wins, 13 ties of 26) and hardly elsewhere (3 of 39, p = 0.25). Plain flips beat Rückert–Kramer exactly as often as the full move set does (23 of 39 itemset circuits, no loss), so the win comes from best-improvement descent with restarts, not from swaps. On k-term DNF, their own problem, it is only 4 wins and 9 ties (p = 0.12; see F2). The α-gate results are revised by F1 (gate restarts). X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
 | X3 | Is "MIP stalls" fair? MIPs from a greedy warm start | 65 circuits × HiGHS (1 h) and Gurobi (20 min, 16 threads); E9 data 10³–10⁶ rows × CL/RL × 3 seeds, Gurobi cold/warm and HiGHS, 600 s | Done | From greedy, Gurobi reaches the local-search optimum on 35 of 65 circuits (HiGHS 25) and proves 22, but stays far off on large and α circuits (spli RL-α 574 against 38). On E9 data neither improves the warm start beyond 10⁴ rows (HiGHS reaches 5–6 % CL up to 10⁴); all MIP bounds are 0; Gurobi runs out of memory (96 GB) presolving 10⁶ rows; HiGHS ignores its time limit at 10⁵ |
-| X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items (87.7 vs 87.0 %) with 5.6 against 8.2 literals. At fixed k, local search adds only 0.3–1.4 points over the untuned E5 gradient models, and gates add no accuracy once k is tuned |
+| X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items: 87.6 against 87.0 % on the 125 folds where the checklist MIP returned a model (87.7 unmatched), with 5.6 against 8.2 literals. At fixed k, local search adds only 0.3–1.4 points over the untuned E5 gradient models, and gates add no accuracy once k is tuned |
 | X5 | Representation or search? (E4 with local search) | 2,700 runs + 450 equal-time α-gate runs | Done | The representation gap stays: on balanced concepts the α-gate beats the best DNF by 1–7 points under local search too, and cube search confirms E4T. Local search learns better DNFs (n = 6 test error 0.25 % against 2.8 %), X5 recovered the planted wide α-gate less often than the gradient (0.37 against 0.53), but this was a restart flaw: with gate-kick restarts the memo's pilot recovers 140 of 140 balanced gates against the gradient's 121 (F1 reruns it) |
 | X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
 | X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
@@ -777,6 +784,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs) | Done | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5); X1 3 / 30 / 5 configurations, losses ≤ 0.1 %, and it escapes the poker RL trap (−4 %). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
 | F6 | The gradient's best chance: hard planted DNFs up to 10⁶ rows (memo 3) | 2 families (10 terms of 8–10 items) × 6 N (3,200 to 10⁶) × noise 0 / 5 % × 5 instances; grad-k, grad-2k (pruned), hybrid, descent at equal CPU time | Done | Hybrid reaches the planted error on 120 of 120, grad-2k 111, grad-k 15, descent 0. Per instance the hybrid ties or beats grad-2k (9 / 111 / 0) and is several times faster (10⁶ rows: 54–389 s against 775–1,070 s). The relaxation beats only the descent alone |
 | F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.2 to +0.9, medians 0, P(ROPE) ≥ 0.98). Tuned rules: RL gates no gain (median 0); CL gates +2.3 (p = 0.012) but median +0.3, twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
+| Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Fixes and recomputations done; reruns running (A3: X6, F7, F4 thresholds on 18 X6 datasets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -794,6 +802,8 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
   - sub2k: ILS on 2,000 random rows, then the model is scored and descended on the full data.
   - greedy: the omegaps greedy.
 - *Measures.* err@B is the best training error by CPU time B; the gradient's time counts.
+  - *Audit A8:* the gradient's epoch CPU time counts, but its initialisation and checkpoint evaluation do not. grad_full's final model also has B seconds of ILS after its fit. So the final-error tie is at an equal search budget, not equal total time, which favours the gradient.
+  - Held-out accuracy is scored on the final model, not at a shared deadline, and the real data were binarised before the 80/20 split (audit A3). The test columns are therefore descriptive only.
 
 **Results** (`summary/X1.md`, `summary/x1_curves.png`).
 - *Final error.* At B every method except greedy ends at the same training error, within a few hundredths of a point. On planted data that is the planted error: 5.0 % independent, 5.0 % correlated.
@@ -821,6 +831,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 
 **Setup** (`relax/x2_moves.py`).
 - *Circuits.* The 65 circuits of E13 (k = 5, PDT depth 2), full data, 10 seeds, 150 s per run. The start's own CPU time counts against the 150 s.
+  - *Audit:* this was not enforced for the gradient start. Its fit and rounding ran to completion before local search got max(0, 150 − start time). On 273 of the 9,360 runs (10 α circuits: audi, aust, krkp, mush and spli, CL-α and RL-α), the start alone took more than 150 s (up to 2,222 s), and the final error came after the deadline.
 - *Starts.*
   - random;
   - prototype: items of a random positive row;
@@ -837,9 +848,11 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 **Results** (`summary/X2.md`).
 - *Starts.* Against the random start, on the per-circuit median:
   - prototype and weighted-threshold starts tie under every move set: 3–7 wins and 3–7 losses out of 65, sign tests p ≥ 0.34.
-  - The gradient start loses: 12 losses, 1 win with full moves (p = 0.003), and 12 losses, 3 wins with swaps (p = 0.035).
+  - The gradient start (*corrected after the audit*): at a strict 150 s, on the 55 circuits where all 10 gradient runs produced a start within the budget, it ties random. That is 1 win, 52 ties and 2 losses with full moves, 3 / 50 / 2 with swaps and 5 / 47 / 3 with flips.
+  - On the remaining 10 α circuits (audi, aust, krkp, mush and spli; CL-α and RL-α), the gradient start alone takes a median of 150–2,160 s. It cannot start within the budget, and even with that extra time it ends worse than random on all 10. Examples: krkp RL-α 350 against 8.5, mush CL-α 15 against 0, spli RL-α 189 against 55.
+  - The earlier "12 losses, 1 win (p = 0.003)" mixed these two groups.
 
-  The losses are all on α circuits. There the gradient models start good (median start error 28 on CL-α, against 203 for random), but local search cannot leave them: summed median gap 383 against 17 on CL-α, 684 against 107 on RL-α.
+  There the gradient α models start good (median start error 28 on CL-α, against 203 for random), but local search does not leave them: summed median gap 383 against 17 on CL-α, 684 against 107 on RL-α, including the overrun.
 - *Moves.* For the random, prototype and weighted-threshold starts, swaps beat flips on 16–19 circuits and lose on at most 1 (p ≤ 1.5e-4); for the gradient start, 11 wins and 2 losses. *Correction (follow-up memo):* almost all of these wins are on α circuits. With the random start, swaps beat flips on 13 of the 26 α circuits (13 ties, p = 2e-4) and on only 3 of the 39 itemset circuits (36 ties, p = 0.25). Permutations add little over swaps (random start: 17 against 16 wins). On α circuits the summed gap on CL-α falls from 99 to 17.
 - *Rückert–Kramer.* Over the 39 itemset circuits (random start, median over seeds), full moves beat RK on 23, tie on 16 and never lose (sign test p = 2e-7). *Corrections:*
   - The p = 4e-28 first quoted here counted each circuit four times, once per start.
@@ -930,7 +943,9 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Ranking.* Friedman over 13 datasets and 28 methods: χ² = 57.3, p = 6e-4, critical difference 12.0 ranks. ls-rl-α-cv has the best average rank (9.42), just ahead of DiBRL (9.50). All methods are within one critical difference of the best.
 - *Pairwise.* Against RIPPER, ls-rl-cv is practically equivalent: +0.09 points, Bayesian P(ROPE) = 0.94. Against E5's gradient models it is better by 1.3–2.1 points, but not significantly (P_better 0.37–0.71). Against the omegaps MIPs it gains 11.6–12.9 points (P_better ≥ 0.99; Holm p 0.06–0.46). No comparison survives Holm at 0.05 except ls-cl-cv against the greedy rule list (p_holm = 0.047).
 - *Inner CV against fixed.* Inner CV gains 0.5–1.6 points with every family and gives smaller models: RL 20.1 → 14.1 literals, CL-α 47.8 → 15.9, RL-α 57.3 → 17.1. No gain is significant on 13 datasets; for RL the gain is within the ROPE (P_rope 0.94).
-- *α-gate against the checklist.* At the same 10-item limit, the CV α-gate reaches 87.7 % with 5.6 literals; the checklist MIP reaches 87.0 % with 8.2. That is 7 wins, 2 ties and 4 losses, P_rope = 0.82, P_worse = 0.001.
+- *α-gate against the checklist.* At the same 10-item limit, the CV α-gate reaches 87.7 % with 5.6 literals; the checklist MIP reaches 87.0 % with 8.2.
+  - *Audit A6:* the checklist has only 125 of 130 folds (CBC returned nothing on 5 spli folds). On the 125 matched folds the gate reaches 87.6 % against 87.0 %, so the direction holds.
+  - The checklist was run with its own solver and time limit; equal tuning budgets are not established. That is 7 wins, 2 ties and 4 losses, P_rope = 0.82, P_worse = 0.001.
 
 **Finding.** Better optimisation does generalise, but only up to the level of the best rule learners. With k and λ chosen by inner CV, local-search rule models match RIPPER, BRS and CART-5 with fewer literals than CART and about the same as RIPPER. They beat the omegaps MIPs by 12 points. They do not beat the best baseline; with 13 datasets no difference among the top methods is significant. The α-gate is as accurate as the checklist at the same size and uses about a third fewer literals.
 
@@ -1091,7 +1106,10 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 **Question.** The compact MIP's LP relaxation is empty (bound 0 for every K ≥ 2, Prop. 2), and Gurobi's global bounds after 20 minutes are 0 on most CP4IM sets. Does an LP over whole patterns (Dash et al. 2018, adapted to 0-1 loss) give a non-trivial lower bound?
 
 **Setup** (`relax/x9_colgen.py`).
-- *Variables and constraints.* One variable w_k ∈ [0, 1] per conjunction; rows are merged into duplicates.
+- *Variables and constraints.* One variable w_k ∈ [0, 1] per distinct training cover (conjunctions with the same cover share one column); rows are merged into duplicates.
+  - *Audit A1:* this cover quotient preserves the integer problem, since two conjunctions with one cover are interchangeable. So its LP is a valid relaxation.
+  - For disagg it can be stronger than an LP with one column per conjunction: weight split over duplicate columns would weaken ζ_i ≥ w_k.
+  - `relax/x9_verify.py` checks against this quotient LP and the exact integer optimum, and now exits non-zero on any violation.
   - Positives must be covered: ξ_i + Σ_{k∋i} w_k ≥ 1.
   - Negatives pay ζ_i ≥ (1/K) Σ_{k∋i} w_k (agg). The disagg variant adds ζ_i ≥ w_k for every generated column.
   - Σ_k w_k ≤ K.
@@ -1192,7 +1210,7 @@ The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (ap
 
   With 10 terms of 8–10 items and N ≥ 400, ours solves none and ends 20–680 errors away; rk-tuned solves 100 % except at N = 400, the hardest size (80 % and 20 %). On the easy families (k ≤ 5), all methods solve everything, RK 100–1,000 times faster.
 
-**Finding.** On noise-free k-term DNF, RK's target-driven moves are clearly better than our best-improvement search: they repair one misclassified example at a time, which is what a consistent solution needs. On noisy real data, where no consistent DNF exists, our search matches or beats tuned RK.
+**Finding.** On noise-free k-term DNF, RK's target-driven moves are clearly better than our best-improvement search: they repair one misclassified example at a time, which is what a consistent solution needs. On real data our search matches or beats tuned RK. *Audit:* "no consistent DNF exists" is wrong for audi, mush and zoo, which have zero-error models in these runs. Seeds of one dataset are not independent, so the dataset-level counts (4 wins, 9 ties, 0 losses) are the evidence, not the per-seed p-value. RK also starts with every CL switch on and ours with fair-coin switches, so the comparison is between the algorithms as implemented.
 
 The paper may claim:
 - one search for many circuits (rule lists, trees, gates, MDL lists), where RK's moves were never defined and our generalisation of them loses (X2);
@@ -1329,7 +1347,7 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
 | grad-k | 15 | 2.5–6.7 % of rows | 0 / 15 / 105 |
 | descent | 0 | 9.9–23 % of rows | 0 / 0 / 120 |
 
-- *The relaxation's best case is real.* With 2k terms, the rounded and pruned gradient model is already at the planted error on 86 % of instances, before any local search. It recovers all 10 planted terms in the median, at every N up to 10⁶, with or without noise. Here the gradient clearly beats the descent alone: 120 of 120 instances better.
+- *The relaxation's best case is real.* With 2k terms, the rounded and pruned gradient model is already at the planted error on 86 % of instances, before any local search. It recovers all 10 planted terms (structurally: the patterns, whether or not switched on; audit B3) in the median, at every N up to 10⁶, with or without noise. Here the gradient clearly beats the descent alone: 120 of 120 instances better.
 - *The hybrid still ties or wins everywhere.* It reaches the planted error on every instance, with all 10 terms recovered, and it is never worse than grad-2k.
 - *Time.* The hybrid is much faster. Its median time to the planted model at 10⁶ rows is 54–389 s, against 775–1,070 s for grad-2k, which is mostly its fit time. At N ≤ 10⁵ it takes 0.04–14 s, against 10–115 s.
 - *Bad local optima.* grad-k ends 2.5–6.7 % of rows above the planted error, and the descent alone 10–23 %. Ten long terms make the descent's landscape full of bad local optima, which the walk escapes.
@@ -1378,6 +1396,36 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
 
 The defensible claim is about representation. A single gate expresses threshold concepts that DNFs need many terms for (E4T, X5), and this is where the accuracy gains are (monks2, balance, car). Gates are not more accurate on typical tabular data.
 
+## Audit of 28 December 2026: what changed
+
+An external reproducibility audit (`OmegaPS_experiments_audit.zip`, at commit cdeb5b7) re-ran the correctness checks and re-analysed the committed CSVs.
+- *What it confirmed.* The exact relaxation, T1 and the evaluators: 70 of 70 independent oracles, 360 of 360 Rust/Python cross-checks and 468 of 468 X0 replays pass.
+- *What it found.* Its findings concern comparability, data provenance and what sizes and certificates mean.
+- *What was later.* X3, F4, F5, F6, the X9 rerun and the new Conclusions came after the audited commit.
+
+Below, each finding with what was done and what it changes.
+
+| # | Finding | Action | Effect on the conclusions |
+| --- | --- | --- | --- |
+| A1 | X9 verifier printed violations but exited 0; the cover-quotient master was not stated | `x9_verify`, `x0_ls_check` and `e0_crosscheck` now exit 1 on any violation (the old X9 driver now fails); the quotient is stated in X9 | None: the rerun bounds pass (0 violations) |
+| A2 | X2 / F1: on 10 α circuits the gradient start alone took 150–2,500 s, so 273 X2 and 261 F1 runs ended after the 150 s deadline | Recomputed at a strict 150 s (`err_150s`) on circuits where every gradient run started in time | X2: gradient vs random 1 / 52 / 2 on 55 circuits, not "12 losses, 1 win". The 10 others are a timing failure, and the gradient still ends worse there. F1's new best errors all come from runs within 150 s |
+| A3 | X6 / X8 / X1 real data binarised (quintiles, categories, support filter) on the whole table before splitting | `omegaps_relax/encode.py`: encoder fit on training rows only, inner CV parts encoded on their own. Fit on all rows it reproduces `data/x6/*.dat` bit for bit. Rerun on the 18 X6 datasets whose items change: X6, F7, F4 thresholds | **Rerun in progress** (see below). The 6 purely nominal datasets (monks1–3, car, balance, spect) get the same items on every fold, so their results stand, including F7's monks2 / balance gains. CP4IM is a fixed pre-binarised benchmark and unaffected. X1 test accuracy is now labelled descriptive (X1's claims are about training error) |
+| A4 | E6d: the m-of-n configuration also enlarges the hard-pattern pool; fold-level p-values used as if independent | Text corrected; dataset-level p-values quoted | "best tree" is descriptive (dataset-level p = 0.57); F7 is the controlled comparison, and there gates tie |
+| A5 | E6d cutoff means compare different fold sets | Matched-fold numbers added | 88.65 % against 88.64 % on 122 matched folds |
+| A6 | E5 / E6 omegaps fold accuracies divided by round(N / 10); X4 checklist 125 of 130 folds | `summarize.py` uses exact fold sizes; E5 / E6 tables regenerated; X4 matched means | Mean accuracies move by −0.08 to −0.16 points; checklist comparison 87.6 against 87.0 on matched folds |
+| A7 | Sizes count only rules active on training data; CART counted path literals | Stated where sizes are compared; F7 now also records the deployed size (rerun datasets) | CART-5 has 16.2 internal tests, not 77.5; our CL / RL sizes are lower bounds on the deployed model |
+| A8 | E13's "64 of 65" is best of 20 runs; 150 s is a soft cap; Gurobi floats compared to integers; X1's grad_full gets B after its fit | Wording corrected (E13, X1); integer rounding of objectives | A median random run matches Gurobi on 57 of 65 (gradient 51); X1's tie favours the gradient |
+| A9 | X7: local search searched the full language, greedy / B&B only mined candidates | New arms `lsc-t` / `greedy+lsc-t`: local search over the *same* candidates, mining time charged | **Rerun in progress** |
+| A10 | E4T: a lower bound is not the observed gap | Wording corrected | Exact representation is impossible with K = 20; the optimum lies between 2.6 % and 16.4 % |
+| A11 | X6: monks1–3 are related; rows duplicated after binning | To be reported with the X6 rerun as a sensitivity analysis (35 units) | Pending |
+| B1 | Rust random / prototype patterns and RK moves ignored `--max-items` below 4; warm starts not validated | All generators and RK add / specialise moves respect the cap (the RNG draw is unchanged, so runs with a cap ≥ 4 are bit-identical); a start above the cap is rejected | No experiment used a cap below 4 |
+| B2 | `ScoreLS` crashed on an empty swap pool | Guarded | Edge case only |
+| B3 | Planted-term "recovery" (E9b, F6) is structural, not functional | Stated in F6 | F6's main measure (planted error reached) is unaffected |
+| B4–B6 | Gurobi soft Hamming radius covers A, S / L only; rustfmt / Clippy; E7 repair timing | `cargo fmt` applied; Clippy warnings are style only and left; the others are noted | None |
+| C | F2 "no consistent DNF on real data" false for audi, mush, zoo; E8 "with the labels"; F5 H1 burst had no deadline check; `x3_mip` part-B paths | Text corrected; H1 checks the deadline; paths follow `--out` | None on results |
+
+*Not done:* per-run manifests (git SHA, data hash, versions, stage timings) for every headline result, and storing every witness model in the repository. The summaries suffice for the recomputations above, but not for re-verifying every witness.
+
 ## Conclusions
 
 *Rewritten on 28 Dec 2026 after X1–X9 and F1–F7. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
@@ -1395,7 +1443,7 @@ The defensible claim is about representation. A single gate expresses threshold 
      - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
    - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1).
 3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
-   - Random starts tie gradient starts on 65 circuits (X2) and on the X1 configurations up to 10⁶ rows (34 of 38 tied), and they arrive 4–280 times sooner.
+   - Random starts tie gradient starts on the 55 X2 circuits where the gradient start fits in the 150 s budget (1 / 52 / 2). On the other 10 it overruns the budget and still ends worse (X2, corrected after the audit). On the X1 configurations up to 10⁶ rows, 34 of 38 tie, although the gradient pipelines had their fit time on top of the same search budget. Random starts arrive 4–280 times sooner.
    - The lifted MDL start ties a random one (X7).
    - The gradient variants' 0.4–0.6 point lead in X8 was extra time (F4).
    - The gradient's best case is a hard planted DNF fitted with 2k terms and pruned to k (F6). It is better than descent alone (111 against 0 of 120 reach the planted error), but the portfolio reaches it on all 120, at equal time and several times sooner (9 wins, 111 ties, no loss).
