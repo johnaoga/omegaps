@@ -769,7 +769,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
 | X7 | MDL rule lists (Prop. 4 lifting) against DS 2018 greedy and B&B | 14 datasets × 6 methods (350 runs) | Done | Local search on the refitted code length reaches the best list on 12/14 sets, against 5–7 for greedy and B&B (110–129 excess bits; mush 856 → 168). The lifted chain T1 ≤ F holds everywhere, but the lifted start ties a random start |
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
-| X9 | Column-generation LP lower bound, 0-1 loss | 13 CP4IM × K ∈ {3, 5, 10} × agg/disagg (78 runs, ≤ 4 h) | **Rerunning disagg** | A second pricing bug (closure test on dual-filtered rows) invalidated the disaggregated certificates; fixed and checked by brute force (0 violations on 603 tiny instances, against 15 above the optimum for the old driver). The aggregated bounds stand. Disagg rerun in progress |
+| X9 | Column-generation LP lower bound, 0-1 loss | 13 CP4IM × K ∈ {3, 5, 10} × agg/disagg (78 runs, ≤ 4 h) | Done (disagg rerun after a second pricing fix) | Every bound from the fixed driver, which passes the brute-force check (0 violations on 603 tiny instances; the old driver certified 15 bounds above the optimum). K = 5: non-zero on 8 of 13 sets, above Gurobi's global bound on 7 (spli 219 / 492, soyb 12 / 16, ttt 33 / 92, vote 5 / 7); K = 3 proves vote optimal (11). Weakens with K; no convergence in 4 h on audi, aust, hecl, krkp |
 | F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
 | F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Two regimes: descent wins on noisy real data, the walk on consistent planted DNFs (F5 tests a hybrid) |
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
@@ -1072,12 +1072,20 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 ### X9 — a column-generation lower bound for k-term DNF under 0-1 loss
 
-> **Status (2026-12-28): the disaggregated certificates below are withdrawn pending a rerun; the aggregated bounds stand.** A second pricing bug was reported with a 12-row counterexample: positives 000×3 and 110×3; negatives 100, 010×3 and 101×2; K = 3. The optimum is 3 (A ∧ B), but the disaggregated driver certified 4.
-> - *Cause.* The branch and bound skipped adding an item when the coverage of the rows with non-zero duals did not change. In the disaggregated master, a column that differs only on zero-dual negatives brings different rows ζ_i ≥ w_k, so it is a different column and can improve the LP. The aggregated LP is unaffected: a column's aggregated reduced cost depends only on the duals.
-> - *Brute-force check* (`relax/x9_verify.py`; full LP over all columns, and the integer optimum by enumeration, on 603 random tiny instances: up to 8 items, plus forced time-outs).
->   - Old driver: aggregated bounds are always valid. Disaggregated bounds are above the integer optimum on 15 instances and above the full LP on 46.
+> **Status (2026-12-28): rerun complete; every bound below comes from the fixed driver, which passes the brute-force check.**
+> - *Second pricing bug.* It was reported with a 12-row counterexample: positives 000×3 and 110×3; negatives 100, 010×3 and 101×2; K = 3. The optimum is 3 (A ∧ B), but the disaggregated driver certified 4.
+>   - Cause: the branch and bound skipped adding an item whenever the coverage of the rows with non-zero duals did not change. In the disaggregated master, a column that differs only on zero-dual negatives brings different rows ζ_i ≥ w_k. It is a different column and can improve the LP.
+>   - The aggregated LP is unaffected, because a column's aggregated reduced cost depends only on the duals.
+> - *Fix* (commit cdeb5b7). The closure test now uses the full cover, and so does the identity of the columns already in the master.
+> - *Brute-force check* (`relax/x9_verify.py`). It solves the full LP over all columns and finds the integer optimum by enumeration, on 603 random tiny instances (up to 8 items, plus forced time-outs).
+>   - Old driver: disaggregated bounds above the integer optimum on 15 instances, and above the full LP on 46.
 >   - Fixed driver: 0 violations of either kind, and every converged LP equals the full LP.
-> - *Consequence.* The comparison against local-search solutions (0 violations) could not catch this: it detects only bounds above a *known* solution, not bounds between the optimum and that solution. Every disagg_lb_int value, and every number below that relies on it, is withdrawn until the rerun. This includes "K = 3 proves vote optimal", spli 484 / 219 / 88, ttt 85 / 33, mush 38, prtu 34 / 21, vote 11 / 5, and the "above Gurobi on 7 of 13" count. The agg_lb_int column in `summary/X9.md` is valid.
+> - *Why the earlier check missed it.* It compared bounds with local-search solutions, so it catches only bounds above a *known* solution, not bounds between the optimum and that solution.
+> - *Effect of the rerun* (39 disaggregated runs; the buggy ones are kept in `results/x9_disagg_closurebug`).
+>   - Most converged bounds are unchanged.
+>   - soyb rises (K = 3, 5, 10: 20 → 23, 9 → 12, 2 → 3), because the old driver also missed improving columns in the RMP.
+>   - mush K = 3 drops by one (38 → 37).
+>   - Bounds of runs that do not converge drop (aust K = 3: 16 → 2, hecl K = 5: 1 → 0, krkp K = 3: 5 → 0), because each pricing round now explores more nodes.
 
 **Question.** The compact MIP's LP relaxation is empty (bound 0 for every K ≥ 2, Prop. 2), and Gurobi's global bounds after 20 minutes are 0 on most CP4IM sets. Does an LP over whole patterns (Dash et al. 2018, adapted to 0-1 loss) give a non-trivial lower bound?
 
@@ -1091,7 +1099,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 - *Reported bound.* The Farley / Lagrangian bound Σμ − K · max(0, max gain) during the run, or the LP value at convergence, rounded up to an integer.
 - *Instances.* 13 CP4IM sets × K ∈ {3, 5, 10}; 4 h per run, 15 min per pricing round.
 
-*A bug found and fixed.* The first disagg run reported bounds above known solutions on 7 of 39 problems (e.g. mush K = 5: 120 against a known 0). The pricing search pruned against the best gain of any column, including columns already in the master. In the disaggregated master those can price positive under the aggregated duals, so improving unseen columns were cut and convergence was declared too early. After the fix (commit 74dddca), all 78 runs were checked against local-search solutions at every K (2 × 10 s): **0 violations**. The buggy runs are kept in `results/x9_disagg_buggy`.
+*A bug found and fixed.* The first disagg run reported bounds above known solutions on 7 of 39 problems (e.g. mush K = 5: 120 against a known 0). The pricing search pruned against the best gain of any column, including columns already in the master. In the disaggregated master those can price positive under the aggregated duals, so improving unseen columns were cut and convergence was declared too early. After that fix (commit 74dddca) the comparison with local-search solutions showed 0 violations, but it could not detect the second bug (see the status note above). The runs with the first bug are kept in `results/x9_disagg_buggy`.
 
 **Results** (`summary/X9.md`; best of the agg and disagg bounds against the best model known).
 
@@ -1100,21 +1108,21 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 | spli | 484 / 574 | 219 / 492 | 88 / 358 | 1 |
 | ttt | 85 / 220 | 33 / 92 | 0 / 0 | 0 |
 | prtu | 34 / 42 | 21 / 34 | 7 / 23 | 23.8 |
-| mush | 38 / 104 | 0 / 0 | 0 / 0 | 0 |
-| soyb | 20 / 26 | 9 / 16 | 2 / 7 | 2 |
-| vote | 11 / 11 | 5 / 7 | 1 / 2 | 0 |
-| hecl | 18 / 37 | 4 / 22 | 0 / 4 | 0 |
+| mush | 37 / 104 | 0 / 0 | 0 / 0 | 0 |
+| soyb | 23 / 26 | 12 / 16 | 3 / 7 | 2 |
+| vote | **11 / 11** | 5 / 7 | 1 / 2 | 0 |
+| hecl | 18 / 37 (agg) | 4 / 22 (agg) | 0 / 4 | 0 |
 | lymp | 7 / 14 | 2 / 6 | 0 / 0 | 0 |
 | hepa | 4 / 9 | 1 / 2 | 0 / 0 | 0 |
-| aust | 21 / 59 | 0 / 44 | 0 / 24 | 0 |
-| krkp | 5 / 137 | 0 / 71 | 0 / 2 | 0 |
+| aust | 21 / 59 (agg) | 0 / 44 | 0 / 24 | 0 |
+| krkp | 0 / 137 | 0 / 71 | 0 / 2 | 0 |
 
-- *Non-zero bounds.* At K = 5, the bound is non-zero on 8 of 13 datasets and above Gurobi's best global bound on 7. On prtu, Gurobi's bound (23.8) is better. At K = 3 the bound proves optimality on vote (11) and reaches 77–84 % of the best known error on spli, prtu and soyb (44 % on hepa).
-- *Gaps.* At K = 5 the bounds reach 36–71 % of the best known error on ttt, spli, prtu, soyb and vote. At K = 10 they mostly vanish.
+- *Non-zero bounds.* At K = 5, the bound is non-zero on 8 of 13 datasets and above Gurobi's best global bound on 7. On prtu, Gurobi's bound (23.8) is better. At K = 3 the bound proves vote optimal (11), and reaches 81–88 % of the best known error on spli, prtu and soyb (44 % on hepa).
+- *Gaps.* At K = 5 the bounds reach 36–75 % of the best known error on ttt, spli, prtu, soyb and vote. At K = 10 they mostly vanish.
 - *Convergence.* Column generation converges within seconds to minutes on 9 of 13 datasets. On audi, aust, hecl and krkp (many items, many near-optimal columns) it does not converge in 4 h, and the Lagrangian bound stays near 0.
-- *agg against disagg.* The disaggregated LP is stronger where both converge (ttt K = 5: 33 against 19; spli K = 3: 484 against 391), but slower.
+- *agg against disagg.* The disaggregated LP is stronger where both converge (ttt K = 5: 33 against 19; spli K = 3: 484 against 391; soyb K = 5: 12 against 9), but 10–100 times slower. It converges on the same 9 datasets.
 
-**Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets, and well above Gurobi's global bounds. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
+**Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
 ## Follow-up experiments F1–F7 (second and third memos)
 
