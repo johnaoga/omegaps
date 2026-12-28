@@ -402,6 +402,22 @@ def e4(R):
 
 
 # ============================================================================ E5
+_FOLD_N = {}
+
+
+def fold_sizes(ds, k):
+    """Exact test-fold sizes of the omegaps CV (audit A6: dividing by round(N / k) was wrong on
+    datasets whose N is not a multiple of k)."""
+    if (ds, k) not in _FOLD_N:
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+        from omegaps_relax import data as D
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cp4im", ds + ".dat")
+        _, y = D.load_dat(root)
+        _FOLD_N[(ds, k)] = [len(f) for f in D.stratified_folds(y, k, D.CV_SEED)]
+    return _FOLD_N[(ds, k)]
+
+
 def e5(R):
     md("## E5 — rule sets and rule lists against baselines (10-fold CV, omegaps split)")
     b = jl(os.path.join(R, "e5", "*.jsonl"))
@@ -438,15 +454,15 @@ def e5(R):
         old = "-alpha0" if tag.endswith("_alpha0") else ""
         parts.append(pd.DataFrame(dict(dataset=ds, method=f"omegaps-{r['solver']}{old}-{circuit_name(r['problem'], r['soft'])}",
                                        fold=list(range(cv["folds"])), train_acc=cv["mean_train_accuracy"],
-                                       test_acc=[1 - e / max(1, round(n / cv["folds"])) for e in cv["fold_test_errors"]],
-                                       fit_s=cv["mean_time_ms"] / 1000)))
+                                       test_acc=[1 - e / nf for e, nf in zip(cv["fold_test_errors"], fold_sizes(ds, cv["folds"]))],
+                                       fit_s=cv["mean_time_ms"] / 1000)))  # train_acc, fit_s: CV means, not per fold
     if not parts:
         md("(no runs)")
         return
     df = pd.concat(parts, ignore_index=True)
     save(df, "e5_cv_folds.csv", R)
     acc = df.groupby(["dataset", "method"]).test_acc.mean().unstack("method")
-    md("Mean test accuracy over 10 folds (omegaps rows: test accuracy per fold from fold test errors / ~N/10):")
+    md("Mean test accuracy over 10 folds (omegaps rows: fold test errors / exact fold size):")
     md(table((100 * acc).reset_index(), floatfmt=".1f"))
     save((100 * acc).reset_index(), "e5_test_acc.csv", R)
     rank = acc.rank(axis=1, ascending=False).mean().sort_values()
@@ -473,7 +489,7 @@ def e6(R):
             cv, n = r["cv"], r["n_transactions"]
             parts.append(pd.DataFrame(dict(dataset=r["dataset"], method=f"pdt2-{r['solver']}", fold=list(range(cv["folds"])),
                                            train_acc=cv["mean_train_accuracy"],
-                                           test_acc=[1 - e / max(1, round(n / cv["folds"])) for e in cv["fold_test_errors"]],
+                                           test_acc=[1 - e / nf for e, nf in zip(cv["fold_test_errors"], fold_sizes(r["dataset"], cv["folds"]))],
                                            fit_s=cv["mean_time_ms"] / 1000)))
     if not parts:
         md("(no runs)")

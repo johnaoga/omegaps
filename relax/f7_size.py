@@ -123,7 +123,10 @@ def run_circ(j, a):
             res[mode] = dict(k=k, lam=lam, train_err=r["best_err"], test_err=r["test"][0]["errors"],
                              train_acc=1 - r["best_err"] / len(ytr), test_acc=1 - r["test"][0]["errors"] / len(yte),
                              n_patterns=sz["n_patterns"], n_literals=sz["n_literals"], alpha=sz["alpha"],
-                             model=r["model"]["items"])
+                             n_literals_all=sz["n_literals_all"],  # audit A7: every pattern, as deployed
+                             n_literals_deployed=int(sum(len(v) for v, on in zip(r["model"]["items"],
+                                                                                 r["model"].get("S", [1] * k)) if on)),
+                             model=r["model"]["items"], top=r["model"].get("S", r["model"].get("L")))
         return res
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
