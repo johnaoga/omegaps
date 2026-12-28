@@ -1120,7 +1120,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 - *Non-zero bounds.* At K = 5, the bound is non-zero on 8 of 13 datasets and above Gurobi's best global bound on 7. On prtu, Gurobi's bound (23.8) is better. At K = 3 the bound proves vote optimal (11), and reaches 81–88 % of the best known error on spli, prtu and soyb (44 % on hepa).
 - *Gaps.* At K = 5 the bounds reach 36–75 % of the best known error on ttt, spli, prtu, soyb and vote. At K = 10 they mostly vanish.
 - *Convergence.* Column generation converges within seconds to minutes on 9 of 13 datasets. On audi, aust, hecl and krkp (many items, many near-optimal columns) it does not converge in 4 h, and the Lagrangian bound stays near 0.
-- *agg against disagg.* The disaggregated LP is stronger where both converge (ttt K = 5: 33 against 19; spli K = 3: 484 against 391; soyb K = 5: 12 against 9), but 10–100 times slower. It converges on the same 9 datasets.
+- *agg against disagg.* The disaggregated LP is stronger where both converge (ttt K = 5: 33 against 19; spli K = 3: 484 against 391; soyb K = 5: 12 against 9), but 5–60 times slower. It converges on the same 9 datasets.
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
