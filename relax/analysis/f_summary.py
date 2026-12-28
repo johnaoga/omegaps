@@ -286,6 +286,36 @@ def f5(a):
         Q = P.pivot_table(index=["fam", "N", "inst"], columns="method", values="best_err")
         md += parent_rows(Q, "Per instance (best errors)")
         P.to_csv(os.path.join(a.out, "f5_planted.csv"), index=False)
+    fx = sorted(glob.glob(os.path.join(a.root, "results/f5x1/jobs/*.json")))
+    if fx:
+        F = pd.DataFrame([json.load(open(f)) for f in fx])
+        X = pd.DataFrame([json.load(open(f)) for f in glob.glob(os.path.join(a.root, "results/x1/jobs/*.json"))])
+        X = X[X.method == "rand_ls"].assign(method="ours-full (X1 rand_ls)")
+        key = ["family", "data", "task", "k", "seed"]
+        cols = key + ["method", "ls_err", "ls_test", "ls_best_s", "n", "n_test"]
+        A = pd.concat([F[cols], X[cols]])
+        A["method"] = A.method.replace({"hybrid": "P-rot", "walk": "rk-0.25"})
+        P = A.pivot_table(index=key, columns="method", values="ls_err")
+        C = P.groupby(level=[0, 1, 2, 3]).median()
+        md += ["## X1's 38 large configurations at X1's budgets and seeds (one run of B s from a random start)", "",
+               "Median best training errors over 10 seeds:", "", table(C.reset_index(), ".1f"), ""]
+        rows = []
+        base = "ours-full (X1 rand_ls)"
+        for h in ("P-rot", "rk-0.25"):
+            for lab, M in (("configurations (medians)", C), ("(configuration, seed)", P)):
+                w, t, l_, pv = sign(M[h], M[base])
+                rows.append(dict(method=h, vs=base, unit=lab, n=len(M), wins=w, ties=t, losses=l_, p_sign=pv))
+        md += [table(pd.DataFrame(rows), ".3g"), ""]
+        rel = (C["P-rot"] - C[base]) / C[base].clip(lower=1) * 100
+        Tt = A.pivot_table(index=key, columns="method", values="ls_test")
+        N = A.groupby(key).n_test.first()
+        dt = ((Tt["P-rot"] - Tt[base]) / N * 100).dropna()
+        B = A.pivot_table(index=key, columns="method", values="ls_best_s").groupby(level=[0, 1, 2, 3]).median()
+        md += [f"P-rot against descent, relative training-error difference per configuration: mean {rel.mean():.2f} %, "
+               f"min {rel.min():.2f} %, max {rel.max():.2f} %. Test error difference (real data, per run): mean "
+               f"{dt.mean():.3f} points, range {dt.min():.2f} to {dt.max():.2f}. Median seconds to the best model: "
+               f"P-rot {B['P-rot'].median():.1f}, descent {B[base].median():.1f}, walk {B['rk-0.25'].median():.1f}.", ""]
+        A.to_csv(os.path.join(a.out, "f5_x1.csv"), index=False)
     open(os.path.join(a.out, "F5.md"), "w").write("\n".join(md))
     print("\n".join(md))
 
