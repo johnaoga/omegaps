@@ -1121,6 +1121,14 @@ pub struct LsConfig {
     pub kick_size: usize,
     /// restart from a fresh random model after this many seconds without a new best (memo F3)
     pub restart_after: Option<f64>,
+    /// hybrid H1 (itemset circuits): an ILS kick is, with probability rk_mix, a burst of rk_kick
+    /// Rückert-Kramer target-driven steps instead of a pattern re-draw (0 = off)
+    pub rk_kick: usize,
+    pub rk_mix: f64,
+    /// hybrid H1: accept the descended model even if worse (a walk; the best is kept aside)
+    pub rk_accept_any: bool,
+    /// hybrid H2 (moves = rk): exact descent with the full move set every this many RK steps (0 = off)
+    pub rk_polish_every: u64,
 }
 
 pub struct LsResult {
@@ -1168,6 +1176,9 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
         while Instant::now() < deadline && !hit(best.1) && st.err > 0 {
             iters += 1;
             st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps);
+            if cfg.rk_polish_every > 0 && iters % cfg.rk_polish_every == 0 {
+                st.descend(Moves::Full, &mut rng, Some(deadline));
+            }
             if st.obj < best.1 - EPS {
                 let s = t0.elapsed().as_secs_f64();
                 best = (st.mo.clone(), st.obj, st.err, s);
@@ -1198,6 +1209,9 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     }
     let mut cur = st.obj;
     let mut last_new = t0.elapsed().as_secs_f64();
+    // adaptive kick choice (rk_mix < 0): credit = (successes + 1) / (tries + 2) per kick type,
+    // where a success is a kick whose descent ends strictly below the current objective
+    let mut credit = [(0u64, 0u64); 2]; // [rk, re-draw] (successes, tries)
     if !cfg.descent_only {
         while Instant::now() < deadline && !hit(best.1) {
             iters += 1;
@@ -1221,11 +1235,39 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
                 }
             }
             let saved = st.mo.clone();
-            for _ in 0..cfg.kick_size.max(1) {
-                st.perturb(&mut rng, cfg.gate_kick);
+            let use_rk = cfg.rk_kick > 0 && !st.sp.soft && {
+                if cfg.rk_mix >= 0.0 {
+                    rng.unit() < cfg.rk_mix
+                } else {
+                    let r = |c: (u64, u64)| (c.0 as f64 + 1.0) / (c.1 as f64 + 2.0);
+                    let (a, b) = (r(credit[0]), r(credit[1]));
+                    rng.unit() < (a / (a + b)).clamp(0.05, 0.95)
+                }
+            };
+            let kind = if use_rk { 0 } else { 1 };
+            if use_rk {
+                for _ in 0..cfg.rk_kick {
+                    if st.err == 0 || !st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps) {
+                        break;
+                    }
+                    if st.obj < best.1 - EPS {
+                        let s = t0.elapsed().as_secs_f64();
+                        best = (st.mo.clone(), st.obj, st.err, s);
+                        trace.push((s, st.obj, st.err));
+                        last_new = s;
+                    }
+                }
+            } else {
+                for _ in 0..cfg.kick_size.max(1) {
+                    st.perturb(&mut rng, cfg.gate_kick);
+                }
             }
             let finished = st.descend(cfg.moves, &mut rng, Some(deadline));
-            if st.obj <= cur + EPS {
+            credit[kind].1 += 1;
+            if st.obj < cur - EPS {
+                credit[kind].0 += 1;
+            }
+            if st.obj <= cur + EPS || cfg.rk_accept_any {
                 cur = st.obj;
                 if st.obj < best.1 - EPS {
                     let s = t0.elapsed().as_secs_f64();
@@ -1425,6 +1467,10 @@ mod tests {
                                 gate_kick: seed % 2 == 1,
                                 kick_size: 1 + (seed as usize % 3),
                                 restart_after: if seed % 2 == 0 { Some(0.01) } else { None },
+                                rk_kick: if soft { 0 } else { 20 },
+                                rk_mix: if seed % 2 == 0 { 0.5 } else { -1.0 },
+                                rk_accept_any: seed % 3 == 0,
+                                rk_polish_every: 0,
                             };
                             let r = run(&mut st, &cfg);
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));

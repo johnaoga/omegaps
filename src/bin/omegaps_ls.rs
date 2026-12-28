@@ -78,6 +78,18 @@ struct Args {
     /// restart from a fresh random model after this many seconds without a new best
     #[arg(long)]
     restart_after: Option<f64>,
+    /// hybrid: ILS kicks are bursts of this many Rückert-Kramer steps (itemset circuits; 0 = off)
+    #[arg(long, default_value_t = 0)]
+    rk_kick: usize,
+    /// hybrid: probability that a kick is an RK burst (negative: adaptive, by each kick type's success rate)
+    #[arg(long, default_value_t = 1.0)]
+    rk_mix: f64,
+    /// hybrid: accept the descended model after a kick even if worse
+    #[arg(long)]
+    rk_accept_any: bool,
+    /// hybrid with --moves rk: exact descent every this many RK steps (0 = off)
+    #[arg(long, default_value_t = 0)]
+    rk_polish_every: u64,
     /// also report the errors of the best model on this data (same format)
     #[arg(long)]
     test_data: Vec<PathBuf>,
@@ -231,12 +243,16 @@ fn main() -> Result<()> {
         gate_kick: a.gate_kick,
         kick_size: a.kick_size,
         restart_after: a.restart_after,
+        rk_kick: a.rk_kick,
+        rk_mix: a.rk_mix,
+        rk_accept_any: a.rk_accept_any,
+        rk_polish_every: a.rk_polish_every,
     };
     let r = run(&mut st, &cfg);
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,
-        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "kick_size": a.kick_size, "restart_after": a.restart_after, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
+        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "kick_size": a.kick_size, "restart_after": a.restart_after, "rk_kick": a.rk_kick, "rk_mix": a.rk_mix, "rk_accept_any": a.rk_accept_any, "rk_polish_every": a.rk_polish_every, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
         "n": d.n, "m": d.m, "load_s": load_s, "start_s": start_s,
         "start_obj": r.start_obj, "start_err": r.start_err,
         "first_obj": r.first_obj, "first_s": r.first_s + start_s,
