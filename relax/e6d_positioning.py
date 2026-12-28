@@ -398,7 +398,7 @@ def main():
     ap.add_argument("--only-fold", type=int)
     a = ap.parse_args()
     torch.set_num_threads(1)
-    X, y = D.load_dat(a.data)
+    X, y = D.load_source(a.data)  # fold-wise binarisation when a raw table exists (audit A3)
     ds = os.path.splitext(os.path.basename(a.data))[0]
     folds = D.stratified_folds(y, 10, D.CV_SEED)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

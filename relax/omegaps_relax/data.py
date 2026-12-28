@@ -79,8 +79,43 @@ def stratified_folds(y, k: int, seed: int = CV_SEED):
 
 
 def train_test(X, y, folds, i):
+    """Fold i as (Xtr, ytr, Xte, yte). X may be an encode.RawData: it is then binarised on the
+    training rows only and the held-out rows are encoded with the frozen encoder."""
     test = np.asarray(folds[i])
     mask = np.ones(len(X), bool)
     mask[test] = False
     train = np.flatnonzero(mask)
-    return X[train], (y[train] if y is not None else None), X[test], (y[test] if y is not None else None)
+    yt, ye = (y[train] if y is not None else None), (y[test] if y is not None else None)
+    if hasattr(X, "encode"):
+        Xtr, Xte = X.encode(train, test)
+        return Xtr, yt, Xte, ye
+    return X[train], yt, X[test], ye
+
+
+def train_part(X, folds, i):
+    """The training rows of fold i, raw if X is an encode.RawData (for inner CV inside them)."""
+    test = np.asarray(folds[i])
+    mask = np.ones(len(X), bool)
+    mask[test] = False
+    train = np.flatnonzero(mask)
+    return X.subset(train) if hasattr(X, "subset") else X[train]
+
+
+def load_source(path):
+    """(X, y) for a .dat file; X is an encode.RawData (fold-wise binarisation) when the raw table
+    of the dataset exists in <data>/x6frames (next to the dataset's folder) and OMEGAPS_GLOBAL_BINS is not
+    set. CP4IM data are a fixed pre-binarised benchmark and load as before."""
+    import os
+    import pickle
+    name = os.path.splitext(os.path.basename(path))[0]
+    fp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(path))), "x6frames", name + ".pkl")
+    X, y = load_dat(path)
+    if os.environ.get("OMEGAPS_REQUIRE_FRAMES") and os.path.basename(os.path.dirname(os.path.abspath(path))) == "x6":
+        assert os.path.exists(fp), f"fold-wise binarisation required but {fp} is missing"
+    if os.path.exists(fp) and not os.environ.get("OMEGAPS_GLOBAL_BINS"):
+        from . import encode as E
+        with open(fp, "rb") as f:
+            d = pickle.load(f)
+        assert len(d["y"]) == len(y) and (np.asarray(d["y"]) == y).all(), f"{name}: frame labels differ from {path}"
+        return E.RawData(d["df"], name), y
+    return X, y

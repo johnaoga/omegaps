@@ -404,3 +404,47 @@ def round_t1_fixed_q(coder, th, q):
                 assert min(a, b) <= cur + 1e-6 * max(1.0, cur)
                 cur = min(a, b)
     return th["A"].numpy().round().astype(np.int64), th["S"].numpy().round().astype(bool), f0, cur
+
+
+class CandLocalSearch(LocalSearch):
+    """LocalSearch restricted to a candidate list (audit A9): every active rule is one of the
+    mined itemsets the greedy and B&B use, so all three search the same space. A rule move sets
+    rule t to the best candidate (exact refitted score over all candidates); toggles and
+    permutations as in LocalSearch; a kick sets a random rule to a random candidate."""
+
+    def __init__(self, coder, K, rng, cands):
+        super().__init__(coder, K, rng)
+        self.items = [tuple(int(j) for j in its) for its, _ in cands]
+        self.C = np.stack([cov for _, cov in cands], 1)
+        self.sizes = [len(its) for its in self.items]
+
+    def best_rule_move(self, A, S, t, swaps=True):
+        S2 = S.copy()
+        S2[t] = True
+        costs = self._cand_costs(A, S2, t, self.C, self.sizes)
+        b = int(np.argmin(costs))
+        return ("set", t, b, None), float(costs[b])
+
+    def apply(self, A, S, mv):
+        if mv[0] != "set":
+            return LocalSearch.apply(A, S, mv)
+        A, S = A.copy(), S.copy()
+        A[mv[1]] = 0
+        A[mv[1], list(self.items[mv[2]])] = 1
+        S[mv[1]] = True
+        return A, S
+
+    def perturb(self, A, S):
+        t = int(self.rng.integers(self.K))
+        return self.apply(A, S, ("set", t, int(self.rng.integers(len(self.items))), None))
+
+    def random_list(self):
+        A = np.zeros((self.K, self.cd.m), dtype=np.int64)
+        for t in range(self.K):
+            A[t, list(self.items[int(self.rng.integers(len(self.items)))])] = 1
+        return A, self.rng.random(self.K) < 0.5
+
+    def in_cands(self, A, S):
+        """Every active rule is a candidate itemset (inactive rules change nothing)."""
+        sets = set(self.items)
+        return all(tuple(np.flatnonzero(A[r]).tolist()) in sets for r in range(self.K) if S[r])

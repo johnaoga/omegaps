@@ -76,7 +76,8 @@ def split_paths(tmp, X, y, folds, fold, inner_seed):
     """Outer train/test arrays and the 5 inner splits (arrays)."""
     Xtr, ytr, Xte, yte = D.train_test(X, y, folds, fold)
     inner = D.stratified_folds(ytr, 5, inner_seed)
-    splits = [D.train_test(Xtr, ytr, inner, f) for f in range(5)]
+    src = D.train_part(X, folds, fold)  # raw rows if X is a RawData: inner parts are encoded on their own
+    splits = [D.train_test(src, ytr, inner, f) for f in range(5)]
     return (Xtr, ytr, Xte, yte), splits
 
 
@@ -93,7 +94,7 @@ def ls_fit(path, task, soft, k, lam, budget, seeds, test=()):
 # ------------------------------------------------------------------------------------ circuits
 def run_circ(j, a):
     task, soft = FAMILIES[j["family"]]
-    X, y = D.load_dat(j["path"])
+    X, y = D.load_source(j["path"])  # fold-wise binarisation when a raw table exists (audit A3)
     folds = D.stratified_folds(y, 10, D.CV_SEED)
     (Xtr, ytr, Xte, yte), splits = split_paths(None, X, y, folds, j["fold"], 1000 + j["fold"])
     tmp = tempfile.mkdtemp(prefix="f7c_")
@@ -116,7 +117,7 @@ def run_circ(j, a):
                    grid=grid, sel_k=sel["k"], sel_lam=sel["lam"])
         for mode, (k, lam) in (("fixed", (5, 0.0)), ("cv", (sel["k"], sel["lam"]))):
             r = ls_fit(ptr, task, soft, k, lam, a.budget, 3, test=[pte])
-            spec = T.Spec(task, X.shape[1], k=k, soft=soft)
+            spec = T.Spec(task, Xtr.shape[1], k=k, soft=soft)
             assert T.discrete_loss(spec, r["w"], Xtr, ytr) == r["best_err"]
             sz = SR.model_size(spec, r["w"], Xtr)
             res[mode] = dict(k=k, lam=lam, train_err=r["best_err"], test_err=r["test"][0]["errors"],
@@ -201,7 +202,7 @@ def fit_all(fam, Xtr, ytr, Xte, yte, a, cache):
 
 
 def run_trees(j, a):
-    X, y = D.load_dat(j["path"])
+    X, y = D.load_source(j["path"])  # fold-wise binarisation when a raw table exists (audit A3)
     folds = D.stratified_folds(y, 10, D.CV_SEED)
     (Xtr, ytr, Xte, yte), splits = split_paths(None, X, y, folds, j["fold"], 1000 + j["fold"])
     res = dict({k_: v for k_, v in j.items() if k_ != "path"}, n_train=int(len(ytr)), n_test=int(len(yte)), limits={})

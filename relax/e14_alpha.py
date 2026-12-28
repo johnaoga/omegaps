@@ -118,7 +118,7 @@ def main():
         if (j["dataset"], j["task"], j["seed"], j["fold"]) in done:
             continue
         if j["dataset"] not in cache:
-            cache[j["dataset"]] = D.load_dat(os.path.join(a.data_dir, j["dataset"] + ".dat"))
+            cache[j["dataset"]] = D.load_source(os.path.join(a.data_dir, j["dataset"] + ".dat"))
         X, y = cache[j["dataset"]]
         folds = D.stratified_folds(y, 10, D.CV_SEED)
         Xtr, ytr, Xte, yte = D.train_test(X, y, folds, j["fold"])

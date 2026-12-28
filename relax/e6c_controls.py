@@ -137,7 +137,7 @@ def main():
     ap.add_argument("--configs", help="comma subset of " + ",".join(CONFIGS) + " (X6: items,grad,ig3-topG)")
     a = ap.parse_args()
     torch.set_num_threads(1)
-    X, y = D.load_dat(a.data)
+    X, y = D.load_source(a.data)  # fold-wise binarisation when a raw table exists (audit A3)
     ds = os.path.splitext(os.path.basename(a.data))[0]
     done = set()
     if os.path.exists(a.out):

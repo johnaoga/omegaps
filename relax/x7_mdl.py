@@ -9,6 +9,8 @@ Per dataset (13 CP4IM + car), on the full data, K = 5 rule slots, score = omegap
              [checks L(w) <= F(w, q) <= F(theta, q)], then polish on the refitted score
              (descent), then ILS until 60 s in total; seeds 0-9
   greedy+ls  local search from the greedy-0.10 list, 60 s
+  lsc-t      local search restricted to the greedy/B&B candidates of threshold t (audit A9), random
+             start, seeds 0-9, 60 s including the mining time; greedy+lsc-t: the same from greedy-t
 Each line reports data and model bits and seconds.
 
   python relax/x7_mdl.py --index 0 --out results/x7       # 14 datasets
@@ -84,6 +86,20 @@ def main():
             d_, m_ = cd.score(A, S, parts=True)
             emit(method=f"bb-{theta}", seed=None, bits=b_cost, data_bits=d_, model_bits=m_, rules=b_rules,
                  proved=proved, nodes=nodes, n_cands=len(cands), secs=time.time() - t1 + mine_s)
+        # audit A9: local search over the SAME candidates (mining time charged to its budget)
+        starts = [(f"greedy+lsc-{theta}", None)] + [(f"lsc-{theta}", s) for s in range(a.seeds)]
+        for meth, seed in starts:
+            if (meth, seed) in done:
+                continue
+            t1 = time.time()
+            ls = M.CandLocalSearch(cd, K, np.random.default_rng(0 if seed is None else seed), cands)
+            A0, S0 = M.rules_to_model(g_rules, cd.m, K) if seed is None else ls.random_list()
+            A, S, v, trace, it = ls.run(A0, S0, max(0.0, a.budget - mine_s))
+            assert ls.in_cands(A, S) and abs(cd.score(A, S) - v) < 1e-6
+            d_, m_ = cd.score(A, S, parts=True)
+            emit(method=meth, seed=seed, bits=v, data_bits=d_, model_bits=m_, rules=rules_of(A, S),
+                 n_cands=len(cands), trace=[(mine_s + s_, b_) for s_, b_ in trace], iters=it,
+                 secs=time.time() - t1 + mine_s, mine_s=mine_s)
     if ("greedy+ls", None) not in done:
         t0 = time.time()
         ls = M.LocalSearch(cd, K, np.random.default_rng(0))

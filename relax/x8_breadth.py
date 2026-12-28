@@ -245,8 +245,10 @@ def part_thresh(j, Xr, y, folds, tmp):
     # items
     t0 = time.time()
     p1, p2 = os.path.join(tmp, "tr.ombp"), os.path.join(tmp, "te.ombp")
-    LS.write_ombp(p1, Xb[tr], ytr)
-    LS.write_ombp(p2, Xb[te], yte)
+    src, _ = D.load_source(os.path.join("data/x6", j["dataset"] + ".dat"))
+    Btr, Bte = src.encode(tr, te) if hasattr(src, "encode") else (Xb[tr], Xb[te])  # audit A3: train-only bins
+    LS.write_ombp(p1, Btr, ytr)
+    LS.write_ombp(p2, Bte, yte)
     r = best_rust(p1, p2, budget=Tb / SEEDS if EQUAL else BUDGET)
     out.append(dict(method="items-ls", T=Tb, **rust_row(r, len(ytr), len(yte), time.time() - t0)))
     for d in (3, 5):
