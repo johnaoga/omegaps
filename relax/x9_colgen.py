@@ -81,56 +81,71 @@ def solve_rmp(covP, covZ, cP, cZ, K, disagg=False):
     return float(r.fun), r.x[:C], mu, nu, float(lam[nP + nZ])
 
 
+def col_key(cp, cz):
+    """Identity of a column: its full cover of the merged positive and negative rows."""
+    return np.packbits(cp).tobytes() + b"|" + np.packbits(cz).tobytes()
+
+
 def price(XP, XZ, mu, nu, K, time_limit, seen, top=20, min_gain=0.0):
     """Branch and bound for max over conjunctions of g = mu . cover_P - nu . cover_Z / K.
     Returns (up to `top` unseen columns with g > min_gain, best first; a valid upper bound on
     max g over all columns; proved; nodes). Without a time-out, every unseen column with
-    g > min_gain is in the list when it has fewer than `top` entries."""
+    g > min_gain is in the list when it has fewer than `top` entries.
+
+    `seen` holds the col_key of every column already in the RMP. Columns are identified by their
+    *full* cover (all merged rows, whatever their duals): two conjunctions with the same cover of
+    the rows with non-zero duals can still differ on the other rows, and in the disaggregated
+    master (and for RMP columns at their upper bound) such a column can matter. The closure
+    shortcut therefore skips j only when it leaves the full cover unchanged (the same column, and
+    the same subtree up to duplicates). An earlier version compared covers of the dual-filtered
+    rows only and could certify a bound above the integer optimum."""
     import heapq
     t0 = time.time()
-    keepP, keepZ = mu > 1e-12, nu > 1e-12
-    XP, mu = XP[keepP], mu[keepP]
-    XZ, nu = XZ[keepZ], nu[keepZ] / K
+    mu = np.asarray(mu, float)
+    nu = np.asarray(nu, float) / K
     m = XP.shape[1]
-    found = []                      # min-heap (g, items) of unseen columns
-    best_all = mu.sum() - nu.sum()  # the empty conjunction
+    found = []                      # min-heap (g, items, cp, cz) of unseen columns
+    cp0, cz0 = np.ones(len(mu), bool), np.ones(len(nu), bool)
+    best_all = float(mu.sum() - nu.sum())  # the empty conjunction
     pruned = -np.inf                # largest bound of a pruned node
-    if () not in seen and best_all > min_gain:
-        found.append((best_all, ()))
+    if col_key(cp0, cz0) not in seen and best_all > min_gain:
+        found.append((best_all, (), cp0, cz0))
+    keys = {col_key(cp0, cz0)}
 
     def thresh():
         return max(min_gain, found[0][0]) if len(found) >= top else min_gain
 
-    stack = [((), np.ones(len(mu), bool), np.ones(len(nu), bool), 0)]
+    stack = [((), cp0, cz0, 0)]
     nodes = 0
     while stack:
         if time.time() - t0 > time_limit:
             ub = max([best_all, pruned] + [float(mu[cp].sum()) for _, cp, _, _ in stack])
-            return sorted(found, reverse=True), ub, False, nodes
+            return [(g, it) for g, it, _, _ in sorted(found, key=lambda t: -t[0])], ub, False, nodes
         items, cp, cz, start = stack.pop()
         nodes += 1
         for j in range(start, m):
             ncp = cp & XP[:, j]
             ncz = cz & XZ[:, j]
-            if ncp.sum() == cp.sum() and ncz.sum() == cz.sum():
-                continue  # j is in the closure: same cover, same subtree
+            if (ncp == cp).all() and (ncz == cz).all():
+                continue  # j is in the closure of `items`: the same column
             ub = float(mu[ncp].sum())
             th = thresh()
-            # Prune only against the threshold for *unseen* columns. (Pruning against best_all, the
-            # best gain of any column, is wrong for the disaggregated LP: columns already in the RMP
-            # can show a positive aggregated gain there, and unseen improving columns were cut off.)
+            # prune only against the threshold for unseen columns (not against best_all)
             if ub <= th + 1e-12:
                 pruned = max(pruned, ub)
                 continue
             g = ub - float(nu[ncz].sum())
             it = items + (j,)
             best_all = max(best_all, g)
-            if g > th + 1e-12 and it not in seen:
-                heapq.heappush(found, (g, it))
-                if len(found) > top:
-                    heapq.heappop(found)
+            if g > th + 1e-12:
+                key = col_key(ncp, ncz)
+                if key not in seen and key not in keys:
+                    keys.add(key)
+                    heapq.heappush(found, (g, it, ncp, ncz))
+                    if len(found) > top:
+                        heapq.heappop(found)
             stack.append((it, ncp, ncz, j + 1))
-    return sorted(found, reverse=True), max(best_all, pruned), True, nodes
+    return [(g, it) for g, it, _, _ in sorted(found, key=lambda t: -t[0])], max(best_all, pruned), True, nodes
 
 
 def run(X, y, K, time_limit, price_limit, init_cols=(), disagg=False):
@@ -138,13 +153,15 @@ def run(X, y, K, time_limit, price_limit, init_cols=(), disagg=False):
     XP, XZ = Xu[yu], Xu[~yu]
     cP, cZ = cnt[yu], cnt[~yu]
     m = X.shape[1]
-    cols = [()] + [(j,) for j in range(m)] + [tuple(c) for c in init_cols]
-    seen = set()
-    cols = [c for c in cols if not (c in seen or seen.add(c))]
-
     def cover(Xs, c):
         return Xs[:, list(c)].all(1) if c else np.ones(len(Xs), bool)
 
+    seen, cols = set(), []          # seen: col_key (full cover) of every RMP column
+    for c in [()] + [(j,) for j in range(m)] + [tuple(c) for c in init_cols]:
+        key = col_key(cover(XP, c), cover(XZ, c))
+        if key not in seen:
+            seen.add(key)
+            cols.append(c)
     covP = np.stack([cover(XP, c) for c in cols])
     covZ = np.stack([cover(XZ, c) for c in cols])
     t0 = time.time()
@@ -171,7 +188,7 @@ def run(X, y, K, time_limit, price_limit, init_cols=(), disagg=False):
                         n_unique=len(yu), support=[list(cols[i]) for i in np.flatnonzero(w > 1e-6)],
                         w=[float(v) for v in w[w > 1e-6]])
         for c in new:
-            seen.add(c)
+            seen.add(col_key(cover(XP, c), cover(XZ, c)))
             cols.append(c)
         covP = np.vstack([covP, np.stack([cover(XP, c) for c in new])])
         covZ = np.vstack([covZ, np.stack([cover(XZ, c) for c in new])])
