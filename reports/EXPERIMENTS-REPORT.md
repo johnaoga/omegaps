@@ -1279,7 +1279,7 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
 | tree, mofn vs items, L = 31 | +0.94 | 0 | 8 / 19 / 10 | 0.67 | 1.00 / 0.00 | 10.8 vs 9.9 |
 | tree, mofn vs sets, L = 31 | +0.57 | 0 | 13 / 10 / 14 | 0.34 | 0.98 / 0.00 | 10.8 vs 10.8 |
 
-- *Tuning matters more than gates.* Inner CV adds 1.0–1.8 points to every family (for example CL itemsets 84.9 → 85.9 %, p = 0.007). For gates it also cuts the size from 112 literals to 29–33: local search from scratch with λ = 0 grows wide gates.
+- *Tuning matters more than gates.* Inner CV adds 1.0–1.8 points to every family (for example CL itemsets 84.9 → 85.9 %, p = 0.009). For gates it also cuts the size from 112 literals to 29–33: local search from scratch with λ = 0 grows wide gates.
 - *CL gates keep a gain, at twice the size.*
   - The gain is concentrated in threshold-like concepts: monks2 +28, balance +15, car +6.9, spli +6.2, heart-statlog +5.9.
   - It is small elsewhere: the median is +0.28, and the largest losses are pima −1.8 and ilpd −1.2.
