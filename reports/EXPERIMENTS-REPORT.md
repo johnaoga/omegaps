@@ -770,7 +770,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | X8 | CNF, scoring systems, learned thresholds | 400 (dataset, fold) jobs | Done | CNF = DNF accuracy (89.0 against 89.2). Scoring systems 88.3 % with 9 items, +1.1 over a 0/1 gate and +4.9 over rounded LR. Learned thresholds +1.6 over quintile items, at or above CART-3/5. T1 ≤ F in all 400 gradient runs |
 | X9 | Column-generation LP lower bound, 0-1 loss | 13 CP4IM × K ∈ {3, 5, 10} × agg/disagg (78 runs, ≤ 4 h) | **Rerunning disagg** | A second pricing bug (closure test on dual-filtered rows) invalidated the disaggregated certificates; fixed and checked by brute force (0 violations on 603 tiny instances, against 15 above the optimum for the old driver). The aggregated bounds stand. Disagg rerun in progress |
 | F1 | Gate-kick restarts (memo 2) | X5 α arm (450 runs) + 26 X2 α circuits (3,120 runs) | Done | Planted gates recovered: 349/450 (all 225 balanced) against 237 for the gradient and 166 for X5. On X2 α circuits better than X2 on 8–13 of 26 per cell, worse on ≤ 2; new bests spli CL-α 96 → 56, spli RL-α 38 → 23, aust 14 → 6 / 11 → 5, soyb CL-α = proved 5 |
-| F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Claim generality and parity, not a win on DNF |
+| F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Two regimes: descent wins on noisy real data, the walk on consistent planted DNFs (F5 tests a hybrid) |
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 | F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
 
@@ -845,7 +845,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Anytime.* With full moves, 58–60 % of random or prototype runs are at the best known error after 1 s, and 78 % after 150 s.
 - *Best known errors.* X2 improves the best known error on 13 circuits, among them spli RL 114 → 105, krkp CL-α 45 → 23 and spli RL-α 71 → 38. It misses on 1: soyb CL-α, 6 against Gurobi's proved 5.
 
-**Finding.** The starts tie, so the start does not carry the method. *Corrected:* the search procedure does: best-improvement descent with restarts. Swaps matter for α-gates only. Against Rückert–Kramer the clear wins are on rule lists and trees; on k-term DNF, F2 shows parity on noisy real data and a clear loss on consistent planted DNFs. The claim should therefore be generality and exact move evaluation, not the swap move. A trained α-gate model is a poor place to start local search; a random start is better.
+**Finding.** The starts tie, so the start does not carry the method. *Corrected:* the search procedure does: best-improvement descent with restarts. Swaps matter for α-gates only. Against Rückert–Kramer the clear wins are on rule lists and trees; on k-term DNF, F2 shows two regimes: descent is as good or better on noisy real data (4 wins, 9 ties), and the walk is far better on consistent planted DNFs. The claim should therefore be generality and exact move evaluation, not the swap move. A trained α-gate model is a poor place to start local search; a random start is better.
 
 ### X4 — does better optimisation generalise? (E5 rerun with local-search models)
 
@@ -940,21 +940,25 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 
 **Results** (`summary/X6.md`).
 
-| comparison | datasets | Δ acc. | W / T / L | p | P(better) | literals |
-| --- | --- | --- | --- | --- | --- | --- |
-| CL α-gates from itemsets vs itemsets | 37 | +1.48 | 24 / 6 / 7 | < 0.001 | 0.81 | 20.6 vs 15.9 |
-| CL α-gates from scratch vs itemsets | 37 | +1.92 | 22 / 2 / 13 | 0.014 | 0.99 | 60.4 vs 15.9 |
-| RL α-gates from itemsets vs itemsets | 37 | +1.59 | 26 / 3 / 8 | < 0.001 | 0.67 | 16.1 vs 11.5 |
-| RL α-gates from scratch vs itemsets | 37 | +1.83 | 23 / 1 / 13 | 0.030 | 0.99 | 38.3 vs 11.5 |
-| tree: items + gradient itemsets + m-of-n vs items | 37 | +3.47 | 26 / 3 / 8 | < 0.001 | 0.99 | 71.9 vs 6.2 |
-| tree: items + m-of-n vs items | 37 | +3.23 | 25 / 2 / 10 | 0.001 | 0.97 | 75.5 vs 6.2 |
-| tree: items + gradient itemsets vs items | 37 | +1.12 | 21 / 2 / 14 | 0.042 | 0.58 | 20.1 vs 6.2 |
+| comparison | datasets | Δ acc. (mean) | Δ acc. (median) | W / T / L | p | P(better) | literals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CL α-gates from itemsets vs itemsets | 37 | +1.48 | +0.96 | 24 / 6 / 7 | < 0.001 | 0.81 | 20.6 vs 15.9 |
+| CL α-gates from scratch vs itemsets | 37 | +1.92 | +1.03 | 22 / 2 / 13 | 0.014 | 0.99 | 60.4 vs 15.9 |
+| RL α-gates from itemsets vs itemsets | 37 | +1.59 | +0.53 | 26 / 3 / 8 | < 0.001 | 0.67 | 16.1 vs 11.5 |
+| RL α-gates from scratch vs itemsets | 37 | +1.83 | +1.54 | 23 / 1 / 13 | 0.030 | 0.99 | 38.3 vs 11.5 |
+| tree: items + gradient itemsets + m-of-n vs items | 37 | +3.47 | +1.69 | 26 / 3 / 8 | < 0.001 | 0.99 | 71.9 vs 6.2 |
+| tree: items + m-of-n vs items | 37 | +3.23 | +1.69 | 25 / 2 / 10 | 0.001 | 0.97 | 75.5 vs 6.2 |
+| tree: items + gradient itemsets vs items | 37 | +1.12 | +0.28 | 21 / 2 / 14 | 0.042 | 0.58 | 20.1 vs 6.2 |
 
 - *New datasets alone.* The 24 new datasets confirm every result: CL +1.66 (p = 0.001), RL +1.64 (p = 0.001), m-of-n trees +4.0 (p ≤ 0.002).
+- *Medians and size (memo 3).* The median gains are about half the means: 1.0 point for CL, 0.5 for RL and 1.7 for m-of-n trees. A few threshold-like datasets lift the means. Every gain has a size cost:
+  - m-of-n trees use 72–76 literals against 6.2;
+  - CL gates from scratch use 60 against 16;
+  - only gates grown from itemsets stay close in size (CL 20.6 against 15.9; RL 16.1 against 11.5).
 - *Where the gains are.* The largest gains are on threshold-like concepts: monks2 (+7.8 CL; +26 points for m-of-n trees), balance (+5.5 / +6.9), spli (+5.0 / +12.3), sonar and car.
 - *Where α-gates lose.* Pima (−1.5 CL), ilpd (−0.7 RL), and a few CP4IM sets by up to 0.5 point.
 
-**Finding.** With 37 datasets, α-gates and m-of-n tests give significant dataset-level gains: +1.5 to 1.9 points for α-gate rules, and +3.2 to 3.5 points for depth-3 trees. The Bayesian test puts 0.67–0.99 of the mass on a gain larger than 1 point. Two caveats remain.
+**Finding.** With 37 datasets, α-gates and m-of-n tests give significant dataset-level gains at a fixed number of patterns or depth. They are +1.5 to 1.9 points for α-gate rules (medians 0.5–1.5) and +3.2 to 3.5 for depth-3 trees (median 1.7), always with more literals. F7 tests them at equal size with tuned k. The Bayesian test puts 0.67–0.99 of the mass on a gain larger than 1 point. Two caveats remain.
 1. E14 fixes k. X4 found no gain from gates on the 13 CP4IM sets once k and λ are tuned by inner CV.
 2. The m-of-n trees use about 12 times more literals than item trees (72–76 against 6), because each test is a gate over many items.
 
@@ -1134,9 +1138,9 @@ The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (ap
 
 The paper may claim:
 - one search for many circuits (rule lists, trees, gates, MDL lists), where RK's moves were never defined and our generalisation of them loses (X2);
-- parity or better on real DNF data.
+- on DNF, two regimes rather than parity: best-improvement descent with restarts is as good or better on noisy real data, and RK's walk is far better on consistent planted DNFs.
 
-It may not claim to beat RK on DNF learning as such. A natural next step is a hybrid: RK's target-driven moves as an extra move type inside our search.
+It may not claim to beat RK on DNF learning as such. The next step, a hybrid that runs both, is F5.
 
 ### F3 — getting out of the remaining traps
 
