@@ -775,6 +775,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 | F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
 | F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs) | Done | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5); X1 3 / 30 / 5 configurations, losses ≤ 0.1 %, and it escapes the poker RL trap (−4 %). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
+| F6 | The gradient's best chance: hard planted DNFs up to 10⁶ rows (memo 3) | 2 families (10 terms of 8–10 items) × 6 N (3,200 to 10⁶) × noise 0 / 5 % × 5 instances; grad-k, grad-2k (pruned), hybrid, descent at equal CPU time | Done | Hybrid reaches the planted error on 120 of 120, grad-2k 111, grad-k 15, descent 0. Per instance the hybrid ties or beats grad-2k (9 / 111 / 0) and is several times faster (10⁶ rows: 54–389 s against 775–1,070 s). The relaxation beats only the descent alone |
 | F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.2 to +0.9, medians 0, P(ROPE) ≥ 0.98). Tuned rules: RL gates no gain (median 0); CL gates +2.3 (p = 0.012) but median +0.3, twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1305,6 +1306,35 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
   - H2 solves the planted instances but loses on 23 of 39 real circuits: a walk with occasional descent does not have the ILS's intensification.
 
 **Finding.** The memo's portfolio meets the criterion on all four parts. It is never clearly worse than the better parent: it ties the descent on noisy real data at both budgets and on X1's configurations up to 10⁶ rows, where it also escapes the poker trap, and it ties the tuned walk on consistent planted DNFs, with no noise tuning. It can therefore lead the paper as one local search for both regimes. H1 and H2 show that the combination must give each component its own time slices; interleaving the moves is not enough.
+
+### F6 — the gradient where it has its best chance: hard planted DNFs up to 10⁶ rows
+
+**Question.** In the memo's pilot, the gradient with 2k terms pruned to k beat the descent alone 11 to 0 on hard planted DNFs, and all its wins were at the largest N. With more rows and at equal CPU time, does the relaxation beat the hybrid search (memo 3)?
+
+**Setup** (`relax/f6_hard.py`, 120 instances).
+- *Data.* Planted DNFs with k = 10 terms of 8 items (m = 64) or 10 items (m = 100), positive rate about ½. N = 3,200, 10⁴, 3.2·10⁴, 10⁵, 3.2·10⁵ or 10⁶; label noise 0 or 5 %; 5 instances per cell.
+- *Methods.*
+  - grad-k: the repo gradient (X1 protocol: full-batch Adam, 1000 epochs, early stop) with k terms, rounded, then ILS.
+  - grad-2k: the same with 2k terms, pruned greedily to k (E9b), then ILS.
+  - hybrid: the F5 portfolio from a random start, with rotating noise.
+  - descent: ILS alone from a random start.
+- *Equal CPU time.* Both gradient fits run first. T = max(X1 budget, slower fit + 10 % of the budget); every method has T in total, and the gradient's fit counts against it. In practice T is 120–1,800 s, since the fits take 7–1,060 s.
+
+**Results** (`summary/F6.md`).
+
+| method | reaches the planted error (of 120) | median excess error | per instance against the hybrid |
+| --- | --- | --- | --- |
+| hybrid | **120** | 0 | — |
+| grad-2k | 111 | 0 | 0 wins / 111 ties / 9 losses (p = 0.004) |
+| grad-k | 15 | 2.5–6.7 % of rows | 0 / 15 / 105 |
+| descent | 0 | 9.9–23 % of rows | 0 / 0 / 120 |
+
+- *The relaxation's best case is real.* With 2k terms, the rounded and pruned gradient model is already at the planted error on 86 % of instances, before any local search. It recovers all 10 planted terms in the median, at every N up to 10⁶, with or without noise. Here the gradient clearly beats the descent alone: 120 of 120 instances better.
+- *The hybrid still ties or wins everywhere.* It reaches the planted error on every instance, with all 10 terms recovered, and it is never worse than grad-2k.
+- *Time.* The hybrid is much faster. Its median time to the planted model at 10⁶ rows is 54–389 s, against 775–1,070 s for grad-2k, which is mostly its fit time. At N ≤ 10⁵ it takes 0.04–14 s, against 10–115 s.
+- *Bad local optima.* grad-k ends 2.5–6.7 % of rows above the planted error, and the descent alone 10–23 %. Ten long terms make the descent's landscape full of bad local optima, which the walk escapes.
+
+**Finding.** Contribution 3 holds without exception. On the hard planted DNFs where the relaxation has its best chance, the overparameterised gradient (2k → k) is the strongest gradient variant and beats the descent alone. But the hybrid local search reaches the planted model on all 120 instances, ties or beats the gradient on every one, and gets there several times sooner. The relaxation helps only against the descent alone; once the search has the example-driven walk, it is not needed.
 
 ### F7 — are gates better at equal size, with tuned k?
 
