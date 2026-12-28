@@ -226,39 +226,51 @@ def f3(a):
 
 # ----------------------------------------------------------------------------------------- F5
 def f5(a):
-    md = ["# F5: Rückert–Kramer target-driven moves as hybrid move types", "",
-          "H1 = our descent + ILS where each kick is either a burst of 500 RK steps or the usual pattern re-draw, "
-          "chosen adaptively by each kick type's success rate. H2 = RK's walk with an exact best-improvement descent "
-          "every 2000 steps. RK noise as tuned in F2 (RL / PDT use the dataset's CL-tuned noise). Best of 5 random "
-          "restarts with equal time per restart (real: 5 × 30 s; planted: 5 × 12 s, stopped at 0 errors).", ""]
-    pairs = (("H1", "ours-full"), ("H1", "rk-tuned"), ("H2", "rk-tuned"), ("H2", "ours-full"), ("H1", "H2"),
-             ("ours-full", "rk-tuned"))
-    R = jl(os.path.join(a.root, "results/f5/real/*.jsonl"))
-    if len(R):
-        M = R.pivot_table(index=["dataset", "task"], columns="method", values="best_err", aggfunc="median")
-        md += ["## CP4IM, k = 5, CL / RL / PDT (median best training errors over 10 seeds)", "",
-               table(M.reset_index(), ".1f"), ""]
+    md = ["# F5: hybrids of best-improvement descent and Rückert–Kramer's walk", "",
+          "Methods: ours-full = best-improvement descent + ILS (all moves); rk-tuned = RK walk with F2-tuned noise; "
+          "rk-0.25 = X2's walk; H1 = ILS whose kicks are adaptively bursts of 500 RK steps or the usual re-draw; "
+          "H2 = RK walk with an exact descent every 2000 steps; **P-rot / P-tuned = the memo's portfolio**: "
+          "alternating time slices of a persistent RK walk and the ILS (slices doubling every 4 rounds; each walk "
+          "slice's best model is descended and handed to the ILS), with rotating noise (no tuning) or the tuned noise. "
+          "F2 protocol (real, planted): best of 5 random restarts, equal time per restart (real 5 × 30 s; planted "
+          "5 × 12 s, stopped at 0 errors). X2 protocol: one 150 s run from a random start, X2's seeds.", ""]
+    HY = ["P-rot", "P-tuned", "H1", "H2"]
+
+    def parent_rows(M, label):
         rows = []
-        for task in ["all", "cl", "rl", "pdt"]:
-            Mt = M if task == "all" else M[M.index.get_level_values("task") == task]
-            if not len(Mt):
+        par = M[["ours-full", "rk-tuned"]].min(axis=1) if {"ours-full", "rk-tuned"} <= set(M) else None
+        for h in HY:
+            if h not in M:
                 continue
-            for o, b in pairs:
-                if o in Mt and b in Mt:
-                    w, t, l_, p = sign(Mt[o], Mt[b])
-                    rows.append(dict(task=task, ours=o, vs=b, circuits=len(Mt), wins=w, ties=t, losses=l_, p_sign=p))
-        md += ["Circuit level (median over seeds; fewer errors = win):", "", table(pd.DataFrame(rows), ".3g"), ""]
+            for b in ["better parent", "ours-full", "rk-tuned"]:
+                base = par if b == "better parent" else M.get(b)
+                if base is None:
+                    continue
+                w, t, l_, p = sign(M[h], base)
+                rows.append(dict(method=h, vs=b, n=len(M), wins=w, ties=t, losses=l_, p_sign=p))
+        w, t, l_, p = sign(M["ours-full"], M["rk-tuned"]) if par is not None else (0, 0, 0, 1)
+        rows.append(dict(method="ours-full", vs="rk-tuned", n=len(M), wins=w, ties=t, losses=l_, p_sign=p))
+        return [f"{label} (fewer errors = win; 'better parent' = min(ours-full, rk-tuned) per row):", "",
+                table(pd.DataFrame(rows), ".3g"), ""]
+
+    for mode, title in (("real", "CP4IM, k = 5, CL / RL / PDT, F2 protocol (5 × 30 s)"),
+                        ("x2", "The 39 itemset circuits of X2 at X2's budget (1 × 150 s)")):
+        R = jl(os.path.join(a.root, f"results/f5/{mode}/*.jsonl"))
+        if not len(R):
+            continue
+        M = R.pivot_table(index=["dataset", "task"], columns="method", values="best_err", aggfunc="median")
+        md += [f"## {title}: median best training errors over 10 seeds", "", table(M.reset_index(), ".1f"), ""]
+        md += parent_rows(M, "Circuit level, all tasks")
+        for task in ["cl", "rl", "pdt"]:
+            Mt = M[M.index.get_level_values("task") == task]
+            if len(Mt):
+                md += parent_rows(Mt, f"Circuit level, {task}")
         P = R.pivot_table(index=["dataset", "task", "seed"], columns="method", values="best_err")
-        rows = []
-        for o, b in pairs:
-            if {o, b} <= set(P):
-                w, t, l_, p = sign(P[o], P[b])
-                rows.append(dict(ours=o, vs=b, runs=len(P), wins=w, ties=t, losses=l_, p_sign=p))
-        md += ["Per (circuit, seed):", "", table(pd.DataFrame(rows), ".3g"), ""]
+        md += parent_rows(P, "Per (circuit, seed)")
         best = M.min(axis=1)
-        md += ["Reaches the best median of the four methods: " + "; ".join(
+        md += ["Reaches the best median of all methods: " + "; ".join(
             f"{c} {int((M[c] == best).sum())} of {len(M)}" for c in M.columns) + ".", ""]
-        R.to_csv(os.path.join(a.out, "f5_real.csv"), index=False)
+        R.to_csv(os.path.join(a.out, f"f5_{mode}.csv"), index=False)
     P = jl(os.path.join(a.root, "results/f5/planted/*.jsonl"))
     if len(P):
         P["fam"] = "k" + P.k.astype(str) + " m" + P.m.astype(str) + " l" + P.l.astype(str)
@@ -272,12 +284,7 @@ def f5(a):
         md += ["Solved overall: " + "; ".join(f"{k} {int(v['sum'])} of {int(v['count'])}" for k, v in tot.iterrows())
                + ".", ""]
         Q = P.pivot_table(index=["fam", "N", "inst"], columns="method", values="best_err")
-        rows = []
-        for o, b in pairs:
-            if {o, b} <= set(Q):
-                w, t, l_, p = sign(Q[o], Q[b])
-                rows.append(dict(ours=o, vs=b, instances=len(Q), wins=w, ties=t, losses=l_, p_sign=p))
-        md += ["Per instance (best errors):", "", table(pd.DataFrame(rows), ".3g"), ""]
+        md += parent_rows(Q, "Per instance (best errors)")
         P.to_csv(os.path.join(a.out, "f5_planted.csv"), index=False)
     open(os.path.join(a.out, "F5.md"), "w").write("\n".join(md))
     print("\n".join(md))

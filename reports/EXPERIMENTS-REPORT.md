@@ -773,6 +773,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F2 | Fair Rückert–Kramer comparison on k-term DNF (memo 2) | 13 CP4IM × 10 seeds + 240 planted instances, 4 methods, tuned RK noise, equal restarts | Done | Real data: ours ties tuned RK on 9 sets and beats it on 4, never loses (per seed 36/94/0). Noise-free planted DNFs: RK solves 230/240 against our 147/240, 100–1,000× faster; with 10 long terms ours solves none at N ≥ 400. Two regimes: descent wins on noisy real data, the walk on consistent planted DNFs (F5 tests a hybrid) |
 | F3 | Escaping traps (memo 2) | 6 X1 configs × 5 variants × 10 seeds; 9 α circuits × 4 variants × 10 seeds | Done | On X1, subsample-then-polish beats base on 35 of 60 (configuration, seed) pairs, loses 13 (p = 0.002); kick2 fixes poker RL k = 5 (9/10 seeds at 45.52 %, base 0/10). On α circuits wider kicks solve ttt RL-α (10/10 at 13) but hurt spli/aust: no universal setting |
 | F4 | X8 at equal time (memo 2) | 400 (dataset, fold) jobs; every method gets the gradient variant's time | Done | The gradient variants' 0.4–0.6 point X8 lead was extra time. At equal time every difference is within the 1-point ROPE (cnf +0.55, thresholds +0.20, scoring −0.16 against local search with gate kicks), none significant. Thresholds still beat quintile items (+1.95, p_Holm = 0.049) |
+| F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs, running) | Real / planted / X2 done; X1 running | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
 
 ### X1 — gradient against local search at scale (equal CPU time)
 
@@ -1067,7 +1068,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets, and well above Gurobi's global bounds. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
-## Follow-up experiments F1–F4 (second memo)
+## Follow-up experiments F1–F7 (second and third memos)
 
 The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
 
@@ -1194,6 +1195,52 @@ Problems:
 - *Checks:* T1 ended at or below F(θ) in all 400 gradient runs. The CNF/CL duality holds to 4.6e-13.
 
 **Finding.** The gradient variants' X8 lead was extra time. At equal time, every difference between the gradient variant and local search lies within the 1-point ROPE (probability 0.67–0.99), and none is significant. Local search with gate kicks is at least as good on scoring systems. X8's breadth claim holds, with local search alone: CNF, scoring systems and learned thresholds all run end to end and keep their accuracy.
+
+### F5 — one search for both regimes: hybrids of descent and Rückert–Kramer's walk
+
+**Question.** F2 found two regimes:
+- best-improvement descent with restarts wins on noisy real data;
+- RK's example-driven walk wins on consistent planted DNFs.
+
+Is there a hybrid that is never clearly worse than the better of the two parents (memo 3)?
+
+**Methods** (`src/solvers/local_search.rs`; `relax/f5_hybrid.py`, `relax/f5_x1.py`).
+- *Parents.* ours-full is descent + ILS with all moves. rk-tuned is the RK walk with F2's tuned noise; rk-0.25 is X2's untuned walk.
+- *The portfolio* (the memo's patch, merged as `--hybrid`). Alternating time slices of a persistent RK walk and the ILS; the slices double every 4 rounds. The best model of each walk slice is descended and handed to the ILS if it is not worse, and a fresh walk starts every 4 rounds.
+  - P-rot rotates 4 fixed noise settings, so it needs no tuning.
+  - P-tuned uses the tuned noise.
+- *Two simpler hybrids of my own:*
+  - H1: ILS kicks are, adaptively, either bursts of 500 RK steps or the usual re-draw;
+  - H2: the RK walk with an exact descent every 2000 steps.
+
+**Protocols.**
+- F2: best of 5 random restarts at equal time per restart. Real data: 13 CP4IM × {CL, RL, PDT} × 10 seeds, 5 × 30 s. The 240 planted F2 instances: 5 × 12 s, stopped at 0 errors.
+- X2: the 39 itemset circuits, one 150 s run with X2's seeds.
+- X1: the 38 large configurations × 10 seeds at the X1 budgets (still running).
+
+**Results** (`summary/F5.md`; sign tests; "better parent" = the better of ours-full and rk-tuned on each row).
+
+| part | P-rot vs better parent | P-tuned vs better parent | H1 vs better parent | H2 vs better parent |
+| --- | --- | --- | --- | --- |
+| real, F2 protocol, 39 circuits (medians) | 0 / 39 / 0 | 0 / 39 / 0 | 1 / 37 / 1 | 0 / 16 / 23 |
+| real, per (circuit, seed), 390 | 6 / 378 / 6 | 4 / 379 / 7 | 5 / 369 / 16 (p = 0.03) | 0 / 179 / 211 |
+| X2 budget, 39 circuits (medians) | 0 / 38 / 1 | 1 / 38 / 0 | 1 / 37 / 1 | — |
+| X2 budget, per (circuit, seed), 390 | 10 / 363 / 17 (p = 0.25) | 10 / 372 / 8 | 12 / 360 / 18 | — |
+| planted, per instance, 240 | 7 / 228 / 5 | 4 / 233 / 3 | 0 / 190 / 50 | 3 / 229 / 8 |
+| planted solved (of 240) | 227 | 228 | 189 | 227 |
+
+The parents for reference: ours-full solves 145 of the 240 planted instances and rk-tuned 229. On real data ours-full beats rk-tuned on 24 of 39 circuits and never loses.
+
+- *The portfolio has no weak regime.*
+  - On real circuits it reaches the best median on 38 of 39. The exceptions are one or two errors on aust RL and spli RL.
+  - On the hard planted families (10 terms of 8–10 items) it solves what the walk solves, in similar time: for example 100 % at N = 800–3,200 within 0.02–0.7 s, where the descent alone solves nothing.
+  - At N = 400, the hardest size, it does better than the walk on k10 m64 l8 (median 3 errors against 5) and worse on k10 m100 l10 (60 % solved against 80 %).
+- *Rotating noise is as good as tuned noise.* P-rot against P-tuned shows no systematic difference, so the hybrid needs no tuning.
+- *Both simpler hybrids fail the test.*
+  - H1 keeps the descent's real-data quality but solves only 189 of the 240 planted instances: short RK bursts are swamped by the descent.
+  - H2 solves the planted instances but loses on 23 of 39 real circuits: a walk with occasional descent does not have the ILS's intensification.
+
+**Finding (provisional until the X1 part is in).** The memo's portfolio meets the criterion. It is never clearly worse than the better parent: it ties the descent on noisy real data at both budgets, and ties the tuned walk on consistent planted DNFs, with no noise tuning. It can therefore lead the paper as one local search for both regimes. H1 and H2 show that the combination must give each component its own time slices; interleaving the moves is not enough.
 
 ## Conclusions
 
