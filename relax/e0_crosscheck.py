@@ -78,6 +78,8 @@ def main():
                 with open(a.out, "a") as f:
                     f.write(json.dumps(row) + "\n")
     print(f"{n_ok} of {n_all} models match omegaps")
+    if n_ok != n_all:  # fail closed (audit A1)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

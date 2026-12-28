@@ -19,11 +19,15 @@ use serde_json::{json, Value};
 
 use omegaps::data::loader::load_dat;
 use omegaps::solvers::local_search::{
-    errors_on, prototype_model, random_model, run, BitData, LsConfig, Model, Moves, Rng, Spec, State, Task,
+    errors_on, prototype_model, random_model, run, BitData, LsConfig, Model, Moves, Rng, Spec,
+    State, Task,
 };
 
 #[derive(Parser)]
-#[command(name = "omegaps-ls", about = "Bit-parallel local search for pattern-set circuits")]
+#[command(
+    name = "omegaps-ls",
+    about = "Bit-parallel local search for pattern-set circuits"
+)]
 struct Args {
     #[arg(long)]
     data: PathBuf,
@@ -108,7 +112,8 @@ struct Args {
 
 fn load(path: &Path) -> Result<BitData> {
     if path.extension().and_then(|e| e.to_str()) == Some("ombp") {
-        let mut f = std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
+        let mut f =
+            std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
         let mut head = [0u8; 20];
         f.read_exact(&mut head)?;
         if &head[..4] != b"OMBP" {
@@ -141,7 +146,10 @@ fn load(path: &Path) -> Result<BitData> {
 }
 
 fn model_from_json(v: &Value, sp: &Spec, m: usize) -> Result<Model> {
-    let a = v.get("A").and_then(|a| a.as_array()).context("model: no A")?;
+    let a = v
+        .get("A")
+        .and_then(|a| a.as_array())
+        .context("model: no A")?;
     if a.len() != sp.k {
         bail!("model has {} patterns, expected {}", a.len(), sp.k);
     }
@@ -168,7 +176,12 @@ fn model_from_json(v: &Value, sp: &Spec, m: usize) -> Result<Model> {
         .map(|x| x.as_f64().unwrap_or(0.0) > 0.5)
         .collect();
     if top.len() != sp.n_top() {
-        bail!("model: {} has {} entries, expected {}", key, top.len(), sp.n_top());
+        bail!(
+            "model: {} has {} entries, expected {}",
+            key,
+            top.len(),
+            sp.n_top()
+        );
     }
     let alpha = match v.get("alpha").and_then(|a| a.as_array()) {
         Some(a) => a.iter().map(|x| x.as_u64().unwrap_or(1) as usize).collect(),
@@ -216,7 +229,11 @@ fn main() -> Result<()> {
     let t_load = std::time::Instant::now();
     let d = load(&a.data)?;
     let load_s = t_load.elapsed().as_secs_f64();
-    let k = if task == Task::Pdt { (1 << a.depth) - 1 } else { a.k };
+    let k = if task == Task::Pdt {
+        (1 << a.depth) - 1
+    } else {
+        a.k
+    };
     let sp = Spec {
         task,
         k,
@@ -231,8 +248,18 @@ fn main() -> Result<()> {
         "random" => random_model(&sp, d.m, &mut rng),
         "prototype" => prototype_model(&sp, &d, &mut rng),
         p => {
-            let v: Value = serde_json::from_str(&std::fs::read_to_string(p).with_context(|| format!("read {p}"))?)?;
-            model_from_json(&v, &sp, d.m)?
+            let v: Value = serde_json::from_str(
+                &std::fs::read_to_string(p).with_context(|| format!("read {p}"))?,
+            )?;
+            let mo = model_from_json(&v, &sp, d.m)?;
+            if let Some(t) = mo.items.iter().position(|v| v.len() > sp.max_items) {
+                anyhow::bail!(
+                    "start model pattern {t} has {} items, above --max-items {}",
+                    mo.items[t].len(),
+                    sp.max_items
+                );
+            }
+            mo
         }
     };
     let mut st = State::new(&d, sp.clone(), start);
@@ -257,6 +284,12 @@ fn main() -> Result<()> {
         hybrid_rotate: a.hybrid_noise != "fixed",
     };
     let r = run(&mut st, &cfg);
+    if let Some(t) = r.best.items.iter().position(|v| v.len() > sp.max_items) {
+        anyhow::bail!(
+            "internal error: pattern {t} of the best model exceeds --max-items {}",
+            sp.max_items
+        );
+    }
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,

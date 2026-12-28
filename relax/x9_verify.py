@@ -2,7 +2,10 @@
 """Brute-force check of the X9 column-generation bounds on random tiny instances.
 
 For each instance (m <= 6 items, <= 40 rows, K in {2, 3}): enumerate every conjunction (columns
-deduplicated by their cover), solve the *full* agg and disagg LPs with all columns, and compute the
+deduplicated by their full training cover: the cover quotient, the same master as x9_colgen. Two
+conjunctions with one cover are interchangeable in the integer problem, so the quotient LP is a valid
+relaxation; for disagg it can be STRONGER than an LP with one column per conjunction, because weight
+split over duplicate columns would weaken zeta_i >= w_k), solve the *full* agg and disagg LPs with all columns, and compute the
 exact integer optimum (best DNF with at most K terms) by enumeration. A column-generation run is
 correct when its certified bound is at most the integer optimum and, when it reports convergence,
 its LP value equals the full LP.
@@ -106,6 +109,11 @@ def main():
               f"{st['converged']} converged; bound above integer optimum: {st['above_opt']}; "
               f"bound above the full LP: {st['above_lp']} (worst excess {worst[d]:.3f}); "
               f"converged LP != full LP: {st['lp_mismatch']}")
+    bad = sum(stats[d][k] for d in (False, True) for k in ("above_opt", "above_lp", "lp_mismatch"))
+    if bad:  # fail closed (audit A1): a CI run must not accept an invalid bound
+        print(f"FAIL: {bad} violations", file=sys.stderr)
+        sys.exit(1)
+    print("OK: no violations")
 
 
 if __name__ == "__main__":

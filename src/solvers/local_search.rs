@@ -65,7 +65,14 @@ impl BitData {
         if n == 0 {
             full[0] = 0;
         }
-        BitData { n, m, nw, cols, y: yy, full }
+        BitData {
+            n,
+            m,
+            nw,
+            cols,
+            y: yy,
+            full,
+        }
     }
     #[inline]
     pub fn col(&self, j: usize) -> &[Word] {
@@ -90,7 +97,10 @@ fn pc(a: &[Word]) -> usize {
 }
 #[inline]
 fn pc2(a: &[Word], b: &[Word]) -> i64 {
-    a.iter().zip(b).map(|(x, y)| (x & y).count_ones() as i64).sum()
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x & y).count_ones() as i64)
+        .sum()
 }
 /// |c & G| - |c & H|
 #[inline]
@@ -351,7 +361,11 @@ impl<'a> State<'a> {
         let k = self.sp.k;
         let d = self.d;
         if node >= k {
-            return if self.mo.top[node - k] { d.full.clone() } else { vec![0; d.nw] };
+            return if self.mo.top[node - k] {
+                d.full.clone()
+            } else {
+                vec![0; d.nw]
+            };
         }
         let l = self.subtree_out(2 * node + 1);
         let r = self.subtree_out(2 * node + 2);
@@ -386,7 +400,11 @@ impl<'a> State<'a> {
                         reach[w] &= !self.cov[u][w];
                     }
                 }
-                let oa = if self.mo.top[t] { d.full.clone() } else { vec![0; nw] };
+                let oa = if self.mo.top[t] {
+                    d.full.clone()
+                } else {
+                    vec![0; nw]
+                };
                 let mut und = d.full.clone();
                 let mut ob = vec![0 as Word; nw];
                 for r in t + 1..k {
@@ -418,10 +436,18 @@ impl<'a> State<'a> {
                     let (p, c) = (win[0], win[1]);
                     let left = c == 2 * p + 1;
                     for w in 0..nw {
-                        reach[w] &= if left { self.cov[p][w] } else { !self.cov[p][w] };
+                        reach[w] &= if left {
+                            self.cov[p][w]
+                        } else {
+                            !self.cov[p][w]
+                        };
                     }
                 }
-                (reach, self.subtree_out(2 * t + 1), self.subtree_out(2 * t + 2))
+                (
+                    reach,
+                    self.subtree_out(2 * t + 1),
+                    self.subtree_out(2 * t + 2),
+                )
             }
         };
         let mut g = vec![0 as Word; nw];
@@ -437,7 +463,13 @@ impl<'a> State<'a> {
     }
 
     /// Best move of pattern t: (move, change of the objective).
-    fn best_pattern_move(&mut self, t: usize, swaps: bool, g: &[Word], h: &[Word]) -> Option<(Mv, f64)> {
+    fn best_pattern_move(
+        &mut self,
+        t: usize,
+        swaps: bool,
+        g: &[Word],
+        h: &[Word],
+    ) -> Option<(Mv, f64)> {
         if self.sp.soft {
             self.best_soft_move(t, swaps, g, h)
         } else {
@@ -445,7 +477,13 @@ impl<'a> State<'a> {
         }
     }
 
-    fn best_itemset_move(&mut self, t: usize, swaps: bool, g: &[Word], h: &[Word]) -> Option<(Mv, f64)> {
+    fn best_itemset_move(
+        &mut self,
+        t: usize,
+        swaps: bool,
+        g: &[Word],
+        h: &[Word],
+    ) -> Option<(Mv, f64)> {
         let d = self.d;
         let nw = d.nw;
         let lam = self.sp.lam;
@@ -509,7 +547,13 @@ impl<'a> State<'a> {
         best
     }
 
-    fn best_soft_move(&mut self, t: usize, swaps: bool, g: &[Word], h: &[Word]) -> Option<(Mv, f64)> {
+    fn best_soft_move(
+        &mut self,
+        t: usize,
+        swaps: bool,
+        g: &[Word],
+        h: &[Word],
+    ) -> Option<(Mv, f64)> {
         let d = self.d;
         let nw = d.nw;
         let lam = self.sp.lam;
@@ -559,7 +603,11 @@ impl<'a> State<'a> {
         for a2 in 0..=amax {
             if a2 != a {
                 evals += 1;
-                consider(Mv::Alpha(t, a2), (dgh(gec(a2), g, h) - d0) as f64, &mut best);
+                consider(
+                    Mv::Alpha(t, a2),
+                    (dgh(gec(a2), g, h) - d0) as f64,
+                    &mut best,
+                );
             }
         }
         let e_am1 = eqc(a as isize - 1);
@@ -613,11 +661,17 @@ impl<'a> State<'a> {
                     for w in 0..nw {
                         let lose = ci[w] & !cj[w];
                         let gain = !ci[w] & cj[w];
-                        s -= (ga[w] & lose).count_ones() as i64 - (ha[w] & lose).count_ones() as i64;
-                        s += (gm1[w] & gain).count_ones() as i64 - (hm1[w] & gain).count_ones() as i64;
+                        s -=
+                            (ga[w] & lose).count_ones() as i64 - (ha[w] & lose).count_ones() as i64;
+                        s += (gm1[w] & gain).count_ones() as i64
+                            - (hm1[w] & gain).count_ones() as i64;
                     }
                     evals += 1;
-                    consider(Mv::Swap(t, i, j), (d_ge_a1 + d_eq_a + s - d0) as f64, &mut best);
+                    consider(
+                        Mv::Swap(t, i, j),
+                        (d_ge_a1 + d_eq_a + s - d0) as f64,
+                        &mut best,
+                    );
                 }
             }
         }
@@ -777,7 +831,7 @@ impl<'a> State<'a> {
 
     fn random_pattern(&mut self, t: usize, rng: &mut Rng) {
         let m = self.d.m;
-        let s = (1 + rng.below(4)).min(m);
+        let s = (1 + rng.below(4)).min(m).min(self.sp.max_items.max(1));
         let mut v: Vec<usize> = Vec::new();
         while v.len() < s {
             let j = rng.below(m);
@@ -807,7 +861,9 @@ impl<'a> State<'a> {
             return;
         }
         rng.shuffle(&mut pres);
-        let s = (1 + rng.below(4)).min(pres.len());
+        let s = (1 + rng.below(4))
+            .min(pres.len())
+            .min(self.sp.max_items.max(1));
         pres.truncate(s);
         self.mo.items[t] = pres;
         if self.sp.soft {
@@ -962,7 +1018,9 @@ impl<'a> State<'a> {
             r -= c;
         }
         let yv = d.label(row);
-        let c: Vec<bool> = (0..k).map(|t| (self.cov[t][row / 64] >> (row % 64)) & 1 == 1).collect();
+        let c: Vec<bool> = (0..k)
+            .map(|t| (self.cov[t][row / 64] >> (row % 64)) & 1 == 1)
+            .collect();
         let mut gen = Vec::new();
         let mut spe = Vec::new();
         let mut c2 = c.clone();
@@ -994,11 +1052,13 @@ impl<'a> State<'a> {
                 }
             };
             let t = path[rng.below(path.len())];
-            if !self.mo.items[t].is_empty() && rng.below(2) == 0 {
+            let full = self.mo.items[t].len() >= self.sp.max_items;
+            if !self.mo.items[t].is_empty() && (full || rng.below(2) == 0) {
                 let i = self.mo.items[t][rng.below(self.mo.items[t].len())];
                 self.apply(Mv::Drop(t, i));
             } else {
-                let cands: Vec<usize> = (0..d.m).filter(|j| !self.mo.items[t].contains(j)).collect();
+                let cands: Vec<usize> =
+                    (0..d.m).filter(|j| !self.mo.items[t].contains(j)).collect();
                 if cands.is_empty() {
                     return false;
                 }
@@ -1009,7 +1069,11 @@ impl<'a> State<'a> {
             }
             return true;
         }
-        let do_gen = if yv { !gen.is_empty() } else { spe.is_empty() && !gen.is_empty() };
+        let do_gen = if yv {
+            !gen.is_empty()
+        } else {
+            spe.is_empty() && !gen.is_empty()
+        };
         if do_gen {
             let t = if rng.unit() < pg1 {
                 gen[rng.below(gen.len())]
@@ -1056,6 +1120,9 @@ impl<'a> State<'a> {
                 return false;
             }
             let t = spe[rng.below(spe.len())];
+            if self.mo.items[t].len() >= self.sp.max_items {
+                return false;
+            }
             let ins: Vec<bool> = {
                 let mut v = vec![false; d.m];
                 for &j in &self.mo.items[t] {
@@ -1170,7 +1237,10 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     let hit = |o: f64| cfg.target.is_some_and(|tg| o <= tg + EPS);
     let mut iters = 0u64;
     if cfg.moves == Moves::Rk {
-        assert!(!st.sp.soft, "rk moves are defined for itemset patterns only");
+        assert!(
+            !st.sp.soft,
+            "rk moves are defined for itemset patterns only"
+        );
         if st.sp.task != Task::Cl {
             st.refit_labels();
         }
@@ -1219,7 +1289,12 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     // where a success is a kick whose descent ends strictly below the current objective
     let mut credit = [(0u64, 0u64); 2]; // [rk, re-draw] (successes, tries)
     if !cfg.descent_only && !st.sp.soft && cfg.hybrid {
-        let noises = [(0.25, 0.05, 0.05), (0.1, 0.1, 0.05), (0.5, 0.05, 0.05), (0.25, 0.25, 0.25)];
+        let noises = [
+            (0.25, 0.05, 0.05),
+            (0.1, 0.1, 0.05),
+            (0.5, 0.05, 0.05),
+            (0.25, 0.25, 0.25),
+        ];
         let fresh_walk = |rng: &mut Rng, st: &State| {
             let mut w = random_model(&st.sp, st.d.m, rng);
             if st.sp.task == Task::Cl {
@@ -1236,13 +1311,21 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
         while Instant::now() < deadline && !hit(best.1) {
             // walk slice
             let end = t0.elapsed().as_secs_f64() + slice;
-            let (a, b, c) = if cfg.hybrid_rotate { noises[round % noises.len()] } else { (cfg.pg1, cfg.pg2, cfg.ps) };
+            let (a, b, c) = if cfg.hybrid_rotate {
+                noises[round % noises.len()]
+            } else {
+                (cfg.pg1, cfg.pg2, cfg.ps)
+            };
             st.set_model(&walk);
             if st.sp.task != Task::Cl {
                 st.refit_labels();
             }
             let mut wb = (st.mo.clone(), st.obj);
-            while t0.elapsed().as_secs_f64() < end && Instant::now() < deadline && st.err > 0 && !hit(wb.1) {
+            while t0.elapsed().as_secs_f64() < end
+                && Instant::now() < deadline
+                && st.err > 0
+                && !hit(wb.1)
+            {
                 iters += 1;
                 if !st.rk_step(&mut rng, a, b, c) {
                     break;
@@ -1327,7 +1410,10 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
             let kind = if use_rk { 0 } else { 1 };
             if use_rk {
                 for _ in 0..cfg.rk_kick {
-                    if st.err == 0 || !st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps) {
+                    if Instant::now() >= deadline
+                        || st.err == 0
+                        || !st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps)
+                    {
                         break;
                     }
                     if st.obj < best.1 - EPS {
@@ -1385,7 +1471,7 @@ pub fn random_model(sp: &Spec, m: usize, rng: &mut Rng) -> Model {
     let mut items = Vec::new();
     let mut alpha = Vec::new();
     for _ in 0..sp.k {
-        let s = (1 + rng.below(4)).min(m);
+        let s = (1 + rng.below(4)).min(m).min(sp.max_items.max(1));
         let mut v = Vec::new();
         while v.len() < s {
             let j = rng.below(m);
@@ -1435,7 +1521,9 @@ mod tests {
     fn data(n: usize, m: usize, seed: u64) -> BitData {
         let mut r = Rng::new(seed);
         let x: Vec<u8> = (0..n * m).map(|_| (r.below(3) == 0) as u8).collect();
-        let y: Vec<u8> = (0..n).map(|i| (x[i * m] | x[i * m + 1] & x[i * m + 2]) ^ (r.below(10) == 0) as u8).collect();
+        let y: Vec<u8> = (0..n)
+            .map(|i| (x[i * m] | x[i * m + 1] & x[i * m + 2]) ^ (r.below(10) == 0) as u8)
+            .collect();
         BitData::from_dense(n, m, &x, &y)
     }
 
@@ -1480,7 +1568,14 @@ mod tests {
                 for soft in [false, true] {
                     for lam in [0.0, 0.3] {
                         let k = if task == Task::Pdt { 3 } else { 4 };
-                        let sp = Spec { task, k, depth: 2, soft, lam, max_items: usize::MAX };
+                        let sp = Spec {
+                            task,
+                            k,
+                            depth: 2,
+                            soft,
+                            lam,
+                            max_items: usize::MAX,
+                        };
                         let mut rng = Rng::new(seed * 7 + 1);
                         for _ in 0..5 {
                             let mo = random_model(&sp, d.m, &mut rng);
@@ -1530,8 +1625,14 @@ mod tests {
                                 if let Some((mv, delta)) = best {
                                     let mut s2 = State::new(&d, sp.clone(), st.mo.clone());
                                     s2.apply(mv);
-                                    assert!((s2.obj - base - delta).abs() < 1e-9, "{task:?} soft={soft} {mv:?}");
-                                    assert!((delta - best_bf).abs() < 1e-9, "{task:?} soft={soft}: {delta} vs {best_bf}");
+                                    assert!(
+                                        (s2.obj - base - delta).abs() < 1e-9,
+                                        "{task:?} soft={soft} {mv:?}"
+                                    );
+                                    assert!(
+                                        (delta - best_bf).abs() < 1e-9,
+                                        "{task:?} soft={soft}: {delta} vs {best_bf}"
+                                    );
                                 }
                             }
                             // descent and ILS keep the bookkeeping exact
@@ -1558,7 +1659,10 @@ mod tests {
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));
                             if !soft {
                                 let mut st2 = State::new(&d, sp.clone(), mo.clone());
-                                let cfg = LsConfig { moves: Moves::Rk, ..cfg };
+                                let cfg = LsConfig {
+                                    moves: Moves::Rk,
+                                    ..cfg
+                                };
                                 let r = run(&mut st2, &cfg);
                                 assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));
                             }

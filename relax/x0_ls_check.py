@@ -66,6 +66,8 @@ def main():
                         if not ok:
                             print("MISMATCH", row, flush=True)
     print(f"{n} runs, {bad} mismatches")
+    if bad:  # fail closed (audit A1)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

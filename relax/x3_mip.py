@@ -48,9 +48,9 @@ def part_a():
             for ds in CP4IM for (t, s) in CIRCUITS]
 
 
-def part_b():
+def part_b(out="results/x3"):
     return [dict(part="B", dataset=f"e9_N{N}_s{seed}", N=N, task=t, soft=False, k=5, seed=seed,
-                 tag=f"e9_N{N}_{t}_s{seed}", data=f"results/x3/data/e9_N{N}_s{seed}.ombp")
+                 tag=f"e9_N{N}_{t}_s{seed}", data=f"{out}/data/e9_N{N}_s{seed}.ombp")
             for N in E9_N for t in ("cl", "rl") for seed in range(3)]
 
 
@@ -86,7 +86,7 @@ def greedy(c, out, time_limit):
 
 def greedy_one(a):
     """One greedy run (data generated if needed): lets prep run as an array before assembling."""
-    C = part_a() + part_b()
+    C = part_a() + part_b(a.out)
     if a.list:
         print(len(C))
         return
@@ -101,7 +101,7 @@ def greedy_one(a):
 def prep(a):
     os.makedirs(os.path.join(a.out, "data"), exist_ok=True)
     rows, tasks = [], []
-    for c in part_a() + part_b():
+    for c in part_a() + part_b(a.out):
         if c["part"] == "B" and not os.path.exists(c["data"]):
             X, y, _ = make(c["N"], 50, c["seed"])
             LS.write_ombp(c["data"], X, y)
@@ -139,7 +139,7 @@ def prep(a):
 
 
 def highs(a):
-    C = part_a() + [c for c in part_b() if c["N"] <= 100000]
+    C = part_a() + [c for c in part_b(a.out) if c["N"] <= 100000]
     if a.list:
         print(len(C))
         return

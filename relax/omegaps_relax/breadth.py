@@ -100,8 +100,8 @@ class ScoreLS:
         a, e = self.best_alpha(w)
         if e + self.lam * nnz < best[0] - 1e-9:
             best = (e + self.lam * nnz, ("alpha", None, None, a))
-        if nnz >= self.cap:  # swap a weighted item for an unweighted one
-            uns = np.flatnonzero(w == 0)
+        uns = np.flatnonzero(w == 0)
+        if nnz >= self.cap and uns.size:  # swap a weighted item for an unweighted one (none left: no swap)
             for i in np.flatnonzero(w > 0):
                 Si = S - w[i] * X[:, i]
                 for v in range(1, W + 1):

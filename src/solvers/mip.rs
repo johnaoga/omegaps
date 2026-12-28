@@ -486,7 +486,14 @@ pub fn solve_mip(
     if let Some((values, _)) = warm_values.as_ref().filter(|(v, _)| !v.is_empty()) {
         highs_model
             .try_set_solution(Some(values), None, None, None)
-            .map_err(|e| anyhow::anyhow!("HiGHS rejected the warm start: {:?} ({} values, {} vars)", e, values.len(), n_vars))?;
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "HiGHS rejected the warm start: {:?} ({} values, {} vars)",
+                    e,
+                    values.len(),
+                    n_vars
+                )
+            })?;
     }
     let solved = highs_model.solve();
     let status = solved.status();

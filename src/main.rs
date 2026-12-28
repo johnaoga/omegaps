@@ -74,8 +74,8 @@ struct SolveArgs {
 
 /// The "on_params" list of a JSON model file.
 fn read_on_params(path: &Path) -> Result<Vec<usize>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("cannot read {}", path.display()))?;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
     let v: serde_json::Value = serde_json::from_str(&text)?;
     let arr = v
         .get("on_params")

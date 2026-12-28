@@ -36,7 +36,8 @@ pub fn load_dat(path: impl AsRef<Path>, has_labels: bool) -> Result<Database> {
 /// Load a packed `.ombp` file: b"OMBP", u64 n, u64 m (little-endian), then n rows of m+1
 /// bytes, the last one being the label (written by relax/omegaps_relax/ls.py::write_ombp).
 pub fn load_ombp(path: &Path, has_labels: bool) -> Result<Database> {
-    let buf = std::fs::read(path).with_context(|| format!("cannot read dataset {}", path.display()))?;
+    let buf =
+        std::fs::read(path).with_context(|| format!("cannot read dataset {}", path.display()))?;
     if buf.len() < 20 || &buf[..4] != b"OMBP" {
         bail!("{}: not an OMBP file", path.display());
     }
@@ -44,7 +45,12 @@ pub fn load_ombp(path: &Path, has_labels: bool) -> Result<Database> {
     let m = u64::from_le_bytes(buf[12..20].try_into()?) as usize;
     let body = &buf[20..];
     if body.len() != n * (m + 1) {
-        bail!("{}: expected {} bytes of rows, found {}", path.display(), n * (m + 1), body.len());
+        bail!(
+            "{}: expected {} bytes of rows, found {}",
+            path.display(),
+            n * (m + 1),
+            body.len()
+        );
     }
     let mut transactions = Vec::with_capacity(n);
     for row in body.chunks_exact(m + 1) {
@@ -54,7 +60,10 @@ pub fn load_ombp(path: &Path, has_labels: bool) -> Result<Database> {
                 label: Some(row[m] != 0),
             });
         } else {
-            transactions.push(LabeledTransaction { items: row.iter().map(|&b| b != 0).collect(), label: None });
+            transactions.push(LabeledTransaction {
+                items: row.iter().map(|&b| b != 0).collect(),
+                label: None,
+            });
         }
     }
     Ok(Database { transactions })
