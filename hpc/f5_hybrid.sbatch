@@ -2,6 +2,7 @@
 # F5: Rückert-Kramer target-driven moves as hybrid move types (H1: RK-burst kicks in our ILS; H2: RK walk + descent).
 #   sbatch --array=0-389 --export=ALL,MODE=real    hpc/f5_hybrid.sbatch
 #   sbatch --array=0-239 --export=ALL,MODE=planted hpc/f5_hybrid.sbatch
+#   sbatch --array=0-389 --export=ALL,MODE=x2      hpc/f5_hybrid.sbatch   # X2 budget: 1 x 150 s, 6 methods
 # needs results/f2/tune (F2 tuned RK noise)
 #SBATCH --job-name=f5_hybrid
 #SBATCH --cpus-per-task=1

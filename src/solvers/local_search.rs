@@ -1129,6 +1129,12 @@ pub struct LsConfig {
     pub rk_accept_any: bool,
     /// hybrid H2 (moves = rk): exact descent with the full move set every this many RK steps (0 = off)
     pub rk_polish_every: u64,
+    /// portfolio hybrid (memo, Dec 2026; itemset circuits): time slices of a persistent RK walk and of
+    /// the ILS, slices doubling every cycle of 4; the best model of each walk slice is descended and
+    /// handed to the ILS if not worse; a fresh walk per cycle
+    pub hybrid: bool,
+    /// portfolio noise: rotate through 4 fixed settings (no tuning) or use (pg1, pg2, ps)
+    pub hybrid_rotate: bool,
 }
 
 pub struct LsResult {
@@ -1212,7 +1218,81 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     // adaptive kick choice (rk_mix < 0): credit = (successes + 1) / (tries + 2) per kick type,
     // where a success is a kick whose descent ends strictly below the current objective
     let mut credit = [(0u64, 0u64); 2]; // [rk, re-draw] (successes, tries)
-    if !cfg.descent_only {
+    if !cfg.descent_only && !st.sp.soft && cfg.hybrid {
+        let noises = [(0.25, 0.05, 0.05), (0.1, 0.1, 0.05), (0.5, 0.05, 0.05), (0.25, 0.25, 0.25)];
+        let fresh_walk = |rng: &mut Rng, st: &State| {
+            let mut w = random_model(&st.sp, st.d.m, rng);
+            if st.sp.task == Task::Cl {
+                for b in w.top.iter_mut() {
+                    *b = true;
+                }
+            }
+            w
+        };
+        let mut walk = fresh_walk(&mut rng, st);
+        let mut ils = st.mo.clone();
+        let mut slice = 0.02f64;
+        let mut round = 0usize;
+        while Instant::now() < deadline && !hit(best.1) {
+            // walk slice
+            let end = t0.elapsed().as_secs_f64() + slice;
+            let (a, b, c) = if cfg.hybrid_rotate { noises[round % noises.len()] } else { (cfg.pg1, cfg.pg2, cfg.ps) };
+            st.set_model(&walk);
+            if st.sp.task != Task::Cl {
+                st.refit_labels();
+            }
+            let mut wb = (st.mo.clone(), st.obj);
+            while t0.elapsed().as_secs_f64() < end && Instant::now() < deadline && st.err > 0 && !hit(wb.1) {
+                iters += 1;
+                if !st.rk_step(&mut rng, a, b, c) {
+                    break;
+                }
+                if st.obj < wb.1 - EPS {
+                    wb = (st.mo.clone(), st.obj);
+                }
+            }
+            walk = st.mo.clone();
+            st.set_model(&wb.0);
+            st.descend(cfg.moves, &mut rng, Some(deadline));
+            if st.obj <= cur + EPS {
+                cur = st.obj;
+                ils = st.mo.clone();
+            }
+            if st.obj < best.1 - EPS {
+                let s = t0.elapsed().as_secs_f64();
+                best = (st.mo.clone(), st.obj, st.err, s);
+                trace.push((s, st.obj, st.err));
+            }
+            // ILS slice
+            let end = t0.elapsed().as_secs_f64() + slice;
+            st.set_model(&ils);
+            while t0.elapsed().as_secs_f64() < end && Instant::now() < deadline && !hit(best.1) {
+                iters += 1;
+                let saved = st.mo.clone();
+                st.perturb(&mut rng, cfg.gate_kick);
+                let fin = st.descend(cfg.moves, &mut rng, Some(deadline));
+                if st.obj <= cur + EPS {
+                    cur = st.obj;
+                    if st.obj < best.1 - EPS {
+                        let s = t0.elapsed().as_secs_f64();
+                        best = (st.mo.clone(), st.obj, st.err, s);
+                        trace.push((s, st.obj, st.err));
+                    }
+                } else {
+                    st.set_model(&saved);
+                }
+                if !fin {
+                    break;
+                }
+            }
+            ils = st.mo.clone();
+            round += 1;
+            if round % noises.len() == 0 {
+                slice *= 2.0;
+                walk = fresh_walk(&mut rng, st);
+            }
+        }
+    } else if !cfg.descent_only {
         while Instant::now() < deadline && !hit(best.1) {
             iters += 1;
             if let Some(ra) = cfg.restart_after {
@@ -1471,6 +1551,8 @@ mod tests {
                                 rk_mix: if seed % 2 == 0 { 0.5 } else { -1.0 },
                                 rk_accept_any: seed % 3 == 0,
                                 rk_polish_every: 0,
+                                hybrid: seed % 4 == 1,
+                                hybrid_rotate: seed % 8 == 1,
                             };
                             let r = run(&mut st, &cfg);
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));
