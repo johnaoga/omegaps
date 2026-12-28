@@ -763,6 +763,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | --- | --- | --- | --- | --- |
 | X1 | Does the gradient buy anything at scale? | 1,684 (planted 1e3–1e6 rows, independent and correlated items; 6 real sets, 8e4–8e5 rows; 10 seeds) | Done | At equal CPU time, random start + local search ties the gradient pipelines on 34 of 38 configurations (better on 3, worse on 1). It reaches the planted error 4–280× sooner: at 10⁶ rows, 2 s against 553 s (CL) and 23 s against 772 s (RL). Test errors on real data agree within 0.17 points. The 2,000-row subsample is worse on 22 of 36 configurations (p = 7e-5); greedy is worse on all 38 |
 | X2 | What makes the search work: starts or moves? | 65 circuits × 10 seeds × 4 starts × 3–4 move sets (9,360 runs, 150 s each) | Done | Random, prototype and weighted-threshold starts tie under every move set (sign tests p ≥ 0.34). The gradient start is worse than random once swaps are used (12 losses, 1 win, p = 0.003), on α circuits only: local search cannot leave the gradient α models. Swaps help on α circuits (13 wins, 13 ties of 26) and hardly elsewhere (3 of 39, p = 0.25). Plain flips beat Rückert–Kramer exactly as often as the full move set does (23 of 39 itemset circuits, no loss), so the win comes from best-improvement descent with restarts, not from swaps. On k-term DNF, their own problem, it is only 4 wins and 9 ties (p = 0.12; see F2). The α-gate results are revised by F1 (gate restarts). X2 improves the best known error (E13, Gurobi) on 13 circuits and misses it on 1 (soyb cl-α, 6 against a proved 5) |
+| X3 | Is "MIP stalls" fair? MIPs from a greedy warm start | 65 circuits × HiGHS (1 h) and Gurobi (20 min, 16 threads); E9 data 10³–10⁶ rows × CL/RL × 3 seeds, Gurobi cold/warm and HiGHS, 600 s | Done | From greedy, Gurobi reaches the local-search optimum on 35 of 65 circuits (HiGHS 25) and proves 22, but stays far off on large and α circuits (spli RL-α 574 against 38). On E9 data neither improves the warm start beyond 10⁴ rows (HiGHS reaches 5–6 % CL up to 10⁴); all MIP bounds are 0; Gurobi runs out of memory (96 GB) presolving 10⁶ rows; HiGHS ignores its time limit at 10⁵ |
 | X4 | Does better optimisation generalise? | 13 CP4IM × 10 folds × 5 families × fixed/CV, + one α-gate (780 jobs) | Done | With inner-CV size and λ, local-search rule models reach 90.4–90.6 % (RIPPER 90.5, BRS 90.0, CART-5 89.7, E5 gradient 88.5–89.3, omegaps MIP 78–79). ls-rl-α-cv has the best Friedman rank (9.42); nothing among the top methods differs significantly. Inner CV gains 0.5–1.6 points and cuts literals (RL 20 → 14). The α-gate matches the checklist at ≤ 10 items (87.7 vs 87.0 %) with 5.6 against 8.2 literals. At fixed k, local search adds only 0.3–1.4 points over the untuned E5 gradient models, and gates add no accuracy once k is tuned |
 | X5 | Representation or search? (E4 with local search) | 2,700 runs + 450 equal-time α-gate runs | Done | The representation gap stays: on balanced concepts the α-gate beats the best DNF by 1–7 points under local search too, and cube search confirms E4T. Local search learns better DNFs (n = 6 test error 0.25 % against 2.8 %), X5 recovered the planted wide α-gate less often than the gradient (0.37 against 0.53), but this was a restart flaw: with gate-kick restarts the memo's pilot recovers 140 of 140 balanced gates against the gradient's 121 (F1 reruns it) |
 | X6 | Statistical power: 37 datasets for E14 and E6d | 24 new OpenML sets + 13 CP4IM; E14 (2 tasks × 3 variants × 5 seeds × 10 folds) and E6d trees (5 configs × 10 folds) | Done | Significant at the dataset level: α-gates from itemsets +1.5 (CL, 24/6/7, p < 0.001) and +1.6 (RL, 26/3/8); depth-3 trees with m-of-n tests +3.2–3.5 (p ≤ 0.001, P_better ≥ 0.97). At fixed k / depth only, and m-of-n trees use about 12 times more literals |
@@ -848,6 +849,52 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 - *Best known errors.* X2 improves the best known error on 13 circuits, among them spli RL 114 → 105, krkp CL-α 45 → 23 and spli RL-α 71 → 38. It misses on 1: soyb CL-α, 6 against Gurobi's proved 5.
 
 **Finding.** The starts tie, so the start does not carry the method. *Corrected:* the search procedure does: best-improvement descent with restarts. Swaps matter for α-gates only. Against Rückert–Kramer the clear wins are on rule lists and trees; on k-term DNF, F2 shows two regimes: descent is as good or better on noisy real data (4 wins, 9 ties), and the walk is far better on consistent planted DNFs. The claim should therefore be generality and exact move evaluation, not the swap move. A trained α-gate model is a poor place to start local search; a random start is better.
+
+### X3 — the MIP comparison from a fair start
+
+**Question.** E2/E3 started the MIPs cold. Does "MIP stalls" still hold when HiGHS and Gurobi are warm-started from a good heuristic, and on the E9 sizes with model building counted (memo 1)?
+
+**Setup** (`relax/x3_mip.py`, Gurobi through the 2-session queue; `summary/X3.md`).
+- *Part A: the 65 circuits.*
+  - Columns: the constant model, omegaps greedy (the warm start), HiGHS from greedy (1 h, 4 threads) and Gurobi from greedy (20 min, 16 threads).
+  - Reference: the best local-search error of E13 / X2.
+- *Part B: the E9 data* (m = 50, planted 5-term DNF, 5 % noise, N = 10³ to 10⁶, CL and RL, seeds 0–2).
+  - Solvers: HiGHS from greedy (N ≤ 10⁵), Gurobi cold and Gurobi from greedy.
+  - Limits: 600 s, 1 thread, model building included, a hard stop of 2 h, 96 GB.
+  - Reference: X1's random start + local search at its budget, on the same generator and seeds.
+
+**Results.**
+- *Part A.* Both MIPs improve on the greedy start almost everywhere, but they reach the local-search optimum only on the easy circuits.
+
+  | solver | improves greedy | reaches LS best | worse than LS | better than LS | proved optimal |
+  | --- | --- | --- | --- | --- | --- |
+  | HiGHS from greedy, 1 h | 51 / 65 | 25 | 40 | 0 | 18 |
+  | Gurobi from greedy, 20 min × 16 threads | 52 / 65 | 35 | 30 | 1 | 22 |
+
+  - The one circuit where Gurobi beats the E13/X2 best is soyb CL-α. Gurobi proves 5 there, which F1's gate-restart local search also reaches.
+  - The largest gaps are on the large and α circuits: spli RL-α 574 against 38, spli RL 470 against 105, spli PDT 424 against 157, ttt RL-α 136 against 13, and krkp CL 127 against 71.
+  - Gurobi's final bound is ≥ 1 on only 16 of 65 circuits.
+- *Part B* (median % errors over 3 seeds; the planted error is about 5 %).
+
+  | N | greedy | HiGHS from greedy | Gurobi cold | Gurobi from greedy | local search at B |
+  | --- | --- | --- | --- | --- | --- |
+  | 10³ CL / RL | 28.2 / 28.2 | **5.8** / 28.2 | 28.2 / 31.5 | 26.0 / 28.2 | **5.7** / **5.7** (60 s) |
+  | 10⁴ CL / RL | 36.1 / 36.1 | **5.3** / 36.1 | 37.1 / 47.1 | 36.1 / 36.1 | **5.1** / **5.1** (120 s) |
+  | 3·10⁴ | 36.4 | 36.4 (2,000 s wall) | 48.2 | 36.4 | — |
+  | 10⁵ | 36.4 | no return in 6 h (5 of 6) | 47.8 | 36.4 | **5.0** (600 s) |
+  | 3·10⁵ | 36.6 | — | 47.8 | 36.6 | — |
+  | 10⁶ | 36.7 | — | out of memory | out of memory | **5.0** (1,800 s) |
+
+  - With a warm start, HiGHS finds near-planted CL models up to 10⁴ rows, but it stays at the greedy start on RL and beyond 3·10⁴ rows.
+  - Gurobi from greedy never moves from the warm start beyond 10³ rows, and Gurobi cold ends below greedy quality (31–48 %).
+  - Every Gurobi bound on the E9 data is 0. Raw negative or infinite values are Gurobi's root bound before any LP solve, and are clipped to 0.
+  - At 10⁶ rows, all 12 Gurobi runs were killed for memory (96 GB) during presolve, after 65–79 min. HiGHS at 10⁵ rows did not honour its 600 s limit: 5 runs were killed at 6 h, and the one that returned took 21,242 s.
+
+**Finding.** "MIP stalls" holds from a fair start.
+- *Small and easy circuits.* A greedy warm start makes HiGHS and Gurobi competitive: Gurobi reaches the local-search optimum on 35 of 65 circuits and proves 22.
+- *Large or α circuits.* There they stay far above the local-search optimum.
+- *Large data.* Beyond 10⁴ rows they do not improve the warm start at all, and at 10⁶ rows Gurobi cannot even presolve the model in 96 GB, while local search reaches the planted error.
+- *Bounds.* MIP bounds remain trivial; X9's pattern LP is the only non-trivial bound we have.
 
 ### X4 — does better optimisation generalise? (E5 rerun with local-search models)
 

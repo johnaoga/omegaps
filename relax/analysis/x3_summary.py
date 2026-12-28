@@ -50,7 +50,10 @@ def main():
         for mode in ("w", "c"):
             g = load_json(os.path.join(a.results, "grb", f"{c.tag}_{mode}.json"))
             if g and "obj" in g:
-                r.update({f"grb_{mode}": g.get("obj"), f"grb_{mode}_bound": g.get("bound"),
+                bd = g.get("bound")
+                # errors are >= 0: a negative or infinite bound is Gurobi's root bound before any LP solve (no information)
+                bd = max(float(bd), 0.0) if bd is not None and np.isfinite(bd) else (0.0 if bd is not None else None)
+                r.update({f"grb_{mode}": g.get("obj"), f"grb_{mode}_bound": bd,
                           f"grb_{mode}_opt": g.get("status_name") == "optimal" or g.get("gap") == 0,
                           f"grb_{mode}_wall": g.get("wall_s"), f"grb_{mode}_cpu": g.get("cpu_s")})
         rows.append(r)
@@ -73,6 +76,10 @@ def main():
         for (ds, circ), v in X2.groupby(["dataset", "circuit"])["best_err"].min().items():
             best[(ds, circ)] = min(best.get((ds, circ), v), v)
     A["ls_best"] = [best.get((r.dataset, r.circuit)) for r in A.itertuples()]
+    A["ls_best"] = A.ls_best.astype(float).round(6)
+    for c in ("highs_w", "grb_w", "grb_c"):
+        if c in A:
+            A[c] = A[c].astype(float).round(6)  # MIP objectives carry float noise (38.9999999)
     md += ["## Part A: the 65 circuits, MIPs warm-started from greedy", "",
            "constant: majority class; greedy: omegaps greedy; highs_w: HiGHS from greedy (1 h, 4 threads); grb_w: "
            "Gurobi from greedy (20 min, 16 threads); ls_best: best local-search error (E13 ILS and X2; PDT depth 2 everywhere).", ""]
@@ -119,8 +126,21 @@ def main():
                             "ls B s") if c in G]
         md += ["## Part B: E9 data (m = 50, planted 5-term DNF, 5 % noise), medians over seeds 0–2", "",
                "Errors in % of rows. HiGHS: warm from greedy, 600 s, 1 thread, N ≤ 1e5. Gurobi: cold and warm from greedy, "
-               "600 s, 1 thread, model building included (hard stop 2 h). ls: X1 random start + local search at its "
-               "budget B (same generator; X1 seeds 0–2).", "", table(G[show].reset_index(), ".2f"), ""]
+               "600 s, 1 thread, model building included (hard stop 2 h), 96 GB; bounds clipped at 0. ls: X1 random "
+               "start + local search at its budget B (same generator; X1 seeds 0–2).", "", table(G[show].reset_index(), ".2f"), ""]
+        # runs that returned nothing
+        miss = []
+        for c in Bp.itertuples():
+            for mode in ("c", "w"):
+                if getattr(c, f"grb_{mode}", None) is None or pd.isna(getattr(c, f"grb_{mode}", None)):
+                    miss.append(f"grb_{mode} N={c.N} {c.task} s{c.tag.rsplit('_s', 1)[-1]}")
+            if c.N <= 100000 and (getattr(c, "highs_w", None) is None or pd.isna(getattr(c, "highs_w", None))):
+                miss.append(f"highs_w N={c.N} {c.task} s{c.tag.rsplit('_s', 1)[-1]}")
+        if miss:
+            md += [f"No result ({len(miss)} runs): " + "; ".join(miss) + ". Gurobi at N = 10⁶: every run was killed "
+                   "for memory (96 GB) during presolve, after 65–79 min, before a first solution. HiGHS at N = 10⁵: "
+                   "killed at the 6 h Slurm limit, its 600 s time limit not honoured (the one run that returned took "
+                   "21,242 s).", ""]
     open(os.path.join(a.out, "X3.md"), "w").write("\n".join(md))
     print("\n".join(md))
 
