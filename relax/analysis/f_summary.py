@@ -224,16 +224,75 @@ def f3(a):
     print("\n".join(md))
 
 
+# ----------------------------------------------------------------------------------------- F5
+def f5(a):
+    md = ["# F5: Rückert–Kramer target-driven moves as hybrid move types", "",
+          "H1 = our descent + ILS where each kick is either a burst of 500 RK steps or the usual pattern re-draw, "
+          "chosen adaptively by each kick type's success rate. H2 = RK's walk with an exact best-improvement descent "
+          "every 2000 steps. RK noise as tuned in F2 (RL / PDT use the dataset's CL-tuned noise). Best of 5 random "
+          "restarts with equal time per restart (real: 5 × 30 s; planted: 5 × 12 s, stopped at 0 errors).", ""]
+    pairs = (("H1", "ours-full"), ("H1", "rk-tuned"), ("H2", "rk-tuned"), ("H2", "ours-full"), ("H1", "H2"),
+             ("ours-full", "rk-tuned"))
+    R = jl(os.path.join(a.root, "results/f5/real/*.jsonl"))
+    if len(R):
+        M = R.pivot_table(index=["dataset", "task"], columns="method", values="best_err", aggfunc="median")
+        md += ["## CP4IM, k = 5, CL / RL / PDT (median best training errors over 10 seeds)", "",
+               table(M.reset_index(), ".1f"), ""]
+        rows = []
+        for task in ["all", "cl", "rl", "pdt"]:
+            Mt = M if task == "all" else M[M.index.get_level_values("task") == task]
+            if not len(Mt):
+                continue
+            for o, b in pairs:
+                if o in Mt and b in Mt:
+                    w, t, l_, p = sign(Mt[o], Mt[b])
+                    rows.append(dict(task=task, ours=o, vs=b, circuits=len(Mt), wins=w, ties=t, losses=l_, p_sign=p))
+        md += ["Circuit level (median over seeds; fewer errors = win):", "", table(pd.DataFrame(rows), ".3g"), ""]
+        P = R.pivot_table(index=["dataset", "task", "seed"], columns="method", values="best_err")
+        rows = []
+        for o, b in pairs:
+            if {o, b} <= set(P):
+                w, t, l_, p = sign(P[o], P[b])
+                rows.append(dict(ours=o, vs=b, runs=len(P), wins=w, ties=t, losses=l_, p_sign=p))
+        md += ["Per (circuit, seed):", "", table(pd.DataFrame(rows), ".3g"), ""]
+        best = M.min(axis=1)
+        md += ["Reaches the best median of the four methods: " + "; ".join(
+            f"{c} {int((M[c] == best).sum())} of {len(M)}" for c in M.columns) + ".", ""]
+        R.to_csv(os.path.join(a.out, "f5_real.csv"), index=False)
+    P = jl(os.path.join(a.root, "results/f5/planted/*.jsonl"))
+    if len(P):
+        P["fam"] = "k" + P.k.astype(str) + " m" + P.m.astype(str) + " l" + P.l.astype(str)
+        S = P.pivot_table(index=["fam", "N"], columns="method", values="solved", aggfunc="mean")
+        md += ["## Planted k-term DNFs (the F2 instances): % solved", "", table((S * 100).round(0).reset_index(), ".0f"), ""]
+        Tm = P[P.solved].pivot_table(index=["fam", "N"], columns="method", values="t_hit", aggfunc="median")
+        md += ["Median seconds to the first consistent DNF (solved instances only):", "", table(Tm.reset_index(), ".3g"), ""]
+        E = P.pivot_table(index=["fam", "N"], columns="method", values="best_err", aggfunc="median")
+        md += ["Median best training errors:", "", table(E.reset_index(), ".1f"), ""]
+        tot = P.groupby("method").solved.agg(["sum", "count"])
+        md += ["Solved overall: " + "; ".join(f"{k} {int(v['sum'])} of {int(v['count'])}" for k, v in tot.iterrows())
+               + ".", ""]
+        Q = P.pivot_table(index=["fam", "N", "inst"], columns="method", values="best_err")
+        rows = []
+        for o, b in pairs:
+            if {o, b} <= set(Q):
+                w, t, l_, p = sign(Q[o], Q[b])
+                rows.append(dict(ours=o, vs=b, instances=len(Q), wins=w, ties=t, losses=l_, p_sign=p))
+        md += ["Per instance (best errors):", "", table(pd.DataFrame(rows), ".3g"), ""]
+        P.to_csv(os.path.join(a.out, "f5_planted.csv"), index=False)
+    open(os.path.join(a.out, "F5.md"), "w").write("\n".join(md))
+    print("\n".join(md))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("which", choices=["f1", "f2", "f3"])
+    ap.add_argument("which", choices=["f1", "f2", "f3", "f5"])
     ap.add_argument("--root", default=".")
     ap.add_argument("--e4", default="reports/summary/e4_planted.csv")
     ap.add_argument("--x2", default="reports/summary/x2_runs.csv")
     ap.add_argument("--e13", default="reports/summary/e13_ils.csv")
     ap.add_argument("--out", default="reports/summary")
     a = ap.parse_args()
-    {"f1": f1, "f2": f2, "f3": f3}[a.which](a)
+    {"f1": f1, "f2": f2, "f3": f3, "f5": f5}[a.which](a)
 
 
 if __name__ == "__main__":
