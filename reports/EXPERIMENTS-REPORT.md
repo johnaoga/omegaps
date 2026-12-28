@@ -1350,13 +1350,40 @@ The defensible claim is about representation. A single gate expresses threshold 
 
 ## Conclusions
 
-1. **The theory holds numerically** (E0, E1). The exact relaxation is exact, and T1 rounding never raises the relaxed loss. The "no rounding gap" property belongs to T1 rounding: plain 0.5 thresholding of the exact relaxation can still lose badly.
-2. **Local search decides the final quality** (E1, E8, E11, E13). After the 1-flip polish, exact and weighted-threshold relaxations are close. With swap and permutation moves and iterated local search, the pipeline matches or beats a 20-minute Gurobi solve on 64 of 65 circuits in 150 s, and reaches 20 of Gurobi's 21 proved optima.
-3. **The relaxation gives the best start, but not an irreplaceable one** (E11). Per start it beats random and untrained models clearly, most of all on large data. With a strong local search, 100 cheap random restarts do as well at this data size. Its case rests on scale (E9: 10⁶ rows in under 20 minutes) and on T1's guarantee.
-4. **The method is strongest where MIP solvers fail: large data** (E2, E3, E7, E9). On mush, krkp and spli, and on synthetic data up to 10⁶ rows, it finds models that HiGHS and Gurobi cannot reach. MIP lower bounds are 0 or trivial almost everywhere, because the LP relaxation reaches 0 errors with half-selected variables; a row-decomposition bound and cutoff tests do not change this (Bounds).
-5. **m-of-n gates are worth having, and the gap to DNFs is a representation gap** (E4, E4T, E14). A k-term DNF provably cannot approximate a balanced m-of-n concept well, and the best 20-term DNF found is 7–17 % off where one α-gate is exact. On real data α-gates help both concept learning and rule lists when they start from the itemset model.
-6. **On held-out accuracy the gradient circuits are level with the established rule learners** (E5, E5b, E12, STATS): 88–89.6 % against RIPPER 90.5, BRS 90.0 and CART-5 89.7, with no significant difference after correction. One α-gate matches the checklist MIP on its own model class.
-7. **Hybrids with exact methods are the most promising direction** (E6b, E8, E9b). DL8.5 over gradient-learned itemsets gives the best trees (89.2 % at depth 3). Gurobi warm-started from the polished gradient or ASSO model gives the best factorisations. Training more patterns and pruning recovers planted models that a direct k = 5 run misses.
+*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
+
+1. **The theory holds numerically** (E0, E1, X7, X8).
+   - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
+   - The "no rounding gap" property belongs to T1 rounding: plain 0.5 thresholding can still lose badly.
+2. **One local search for the whole circuit language decides the final quality** (X1, X2, X7, X8, F1, F2, F5).
+   - The search is best-improvement descent with exact move evaluation and restarts.
+   - It covers DNF and CNF, rule lists, trees, MDL rule lists, m-of-n gates and scoring systems, on one core and up to 10⁶ rows.
+   - Two regimes need two kinds of moves (F2): descent wins on noisy data, Rückert–Kramer's example-driven walk on consistent DNFs.
+   - The portfolio of both (F5) is never clearly worse than the better of the two, without noise tuning:
+     - real circuits: 0 / 39 / 0 at circuit level;
+     - planted DNFs: 227 of 240, against the walk's 229 and descent's 145;
+     - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
+   - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1).
+3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
+   - Random starts tie gradient starts on 65 circuits (X2) and on the X1 configurations up to 10⁶ rows (34 of 38 tied), and they arrive 4–280 times sooner.
+   - The lifted MDL start ties a random one (X7).
+   - The gradient variants' 0.4–0.6 point lead in X8 was extra time (F4).
+   - The gradient's best case is a hard planted DNF fitted with 2k terms and pruned to k (F6). It is better than descent alone (111 against 0 of 120 reach the planted error), but the portfolio reaches it on all 120, at equal time and several times sooner (9 wins, 111 ties, no loss).
+4. **MIP solvers stall even from a fair start; a pattern LP gives the only real bounds** (E2, E3, X3, X9).
+   - Warm-started from greedy, Gurobi matches the local-search optimum on 35 of 65 circuits (22 proved), but not on the large or α circuits (spli RL-α 574 against 38).
+   - On the E9 data neither MIP improves its warm start beyond 10⁴ rows, and Gurobi cannot presolve 10⁶ rows in 96 GB.
+   - The compact MIP's bounds are 0. The column-generation pattern LP (X9, verified by brute force) gives non-zero bounds on 8 of 13 datasets at K = 5 (7 above Gurobi's) and proves vote optimal at K = 3, but it weakens quickly with K.
+5. **m-of-n gates are a representation result, not an accuracy result** (E4, E4T, X5, X6, F7).
+   - A k-term DNF provably cannot approximate a balanced m-of-n concept well, and the gap stays under local search (X5).
+   - On real data, gates help at fixed k or depth (X6). At equal size they do not: trees with m-of-n tests tie item trees under shared literal limits (F7).
+   - With tuned k, the only gain is a mean +2.3 points for concept learning (median +0.3), at twice the literals, from threshold-like concepts (monks2, balance, car).
+6. **Held-out accuracy is a sanity check, not a selling point** (X4, F7).
+   - Tuned local-search rule models reach 90.4–90.6 %, level with RIPPER (90.5) at the same size.
+   - Inner-CV tuning of k and λ adds more (1.0–1.8 points on 37 datasets) than any choice of representation or optimiser.
+7. **Where exact methods still help** (E6b, X3, E9b).
+   - DL8.5 over learned itemsets gives good trees, but not better than over items at equal size (F7).
+   - Gurobi from a greedy or local-search start closes small circuits and proves optimality.
+   - Overparameterise-and-prune (2k → k) is the only way the relaxation recovers hard planted DNFs (F6), and the portfolio does this without it.
 
 ## Changes made to run the plan
 

@@ -320,16 +320,66 @@ def f5(a):
     print("\n".join(md))
 
 
+# ----------------------------------------------------------------------------------------- F6
+def f6(a):
+    md = ["# F6: the gradient against the hybrid on hard planted DNFs, up to 10⁶ rows", "",
+          "Planted k-term DNFs, k = 10 terms of l items (m = 64, l = 8 and m = 100, l = 10), N = 3,200 to 10⁶, "
+          "label noise 0 or 5 %, 5 instances per cell. Equal CPU time: both gradient fits run first; T = max(B(N), "
+          "slower fit + 0.1 B), B the X1 budget; every method has T in total, a gradient method's fit counts against "
+          "it. grad-k: k terms, rounded, then ILS; grad-2k: 2k terms, rounded, pruned greedily to k, then ILS; hybrid: "
+          "the F5 portfolio (rotating noise) from random; descent: ILS from random. *reached* = best training error "
+          "≤ the planted model's error (0 on clean data).", ""]
+    P = jl(os.path.join(a.root, "results/f6/*.jsonl"))
+    if not len(P):
+        return
+    P["fam"] = "m" + P.m.astype(str) + " l" + P.l.astype(str)
+    P["noise"] = (100 * P.noise).round().astype(int).astype(str) + " %"
+    P["reached"] = P.best_err <= P.planted_error
+    P["gap_pct"] = 100 * (P.best_err - P.planted_error) / P.n
+    idx = ["fam", "noise", "N"]
+    S = P.pivot_table(index=idx, columns="method", values="reached", aggfunc="sum")
+    md += ["## Instances reaching the planted error (of 5)", "", table(S.reset_index(), ".0f"), ""]
+    G = P.pivot_table(index=idx, columns="method", values="gap_pct", aggfunc="median")
+    md += ["## Median excess error over the planted model (% of rows)", "", table(G.reset_index(), ".3f"), ""]
+    Tm = P[P.method == "grad-2k"].groupby(idx).agg(T=("T", "median"), fit_2k=("fit_s", "median"))
+    Tk = P[P.method == "grad-k"].groupby(idx).fit_s.median().rename("fit_k")
+    Ts = P[P.reached].pivot_table(index=idx, columns="method", values="best_s", aggfunc="median")
+    Ts.columns = [f"t_reach {c}" for c in Ts.columns]
+    md += ["## Time (s): equal budget T, gradient fit times, median time to the best model (instances that reach "
+           "the planted error)", "", table(Tm.join(Tk).join(Ts).reset_index(), ".1f"), ""]
+    R = P.pivot_table(index=["fam", "noise", "N", "inst"], columns="method", values="best_err")
+    rows = []
+    for o, b in (("hybrid", "grad-2k"), ("hybrid", "grad-k"), ("hybrid", "descent"), ("grad-2k", "descent"),
+                 ("grad-2k", "grad-k")):
+        if {o, b} <= set(R):
+            Q = R[[o, b]].dropna()
+            w, t, l_, p = sign(Q[o], Q[b])
+            rows.append(dict(ours=o, vs=b, instances=len(Q), wins=w, ties=t, losses=l_, p_sign=p))
+    md += ["Per instance (best errors; fewer = win):", "", table(pd.DataFrame(rows), ".3g"), ""]
+    tot = P.groupby("method").reached.agg(["sum", "count"])
+    md += ["Reached overall: " + "; ".join(f"{k} {int(v['sum'])} of {int(v['count'])}" for k, v in tot.iterrows()) + ".", ""]
+    if "recovered" in P:
+        Rc = P.pivot_table(index=idx, columns="method", values="recovered", aggfunc="median")
+        md += ["Median planted terms recovered exactly (of 10):", "", table(Rc.reset_index(), ".1f"), ""]
+    gk = P[P.method.str.startswith("grad")].groupby("method").apply(
+        lambda d: float((d.grad_err <= d.planted_error).mean()), include_groups=False)
+    md += ["Gradient alone (after rounding and pruning, before local search) at the planted error: " +
+           "; ".join(f"{k} {100 * v:.0f} %" for k, v in gk.items()) + ".", ""]
+    P.drop(columns=["trace", "curve"], errors="ignore").to_csv(os.path.join(a.out, "f6_runs.csv"), index=False)
+    open(os.path.join(a.out, "F6.md"), "w").write("\n".join(md))
+    print("\n".join(md))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("which", choices=["f1", "f2", "f3", "f5"])
+    ap.add_argument("which", choices=["f1", "f2", "f3", "f5", "f6"])
     ap.add_argument("--root", default=".")
     ap.add_argument("--e4", default="reports/summary/e4_planted.csv")
     ap.add_argument("--x2", default="reports/summary/x2_runs.csv")
     ap.add_argument("--e13", default="reports/summary/e13_ils.csv")
     ap.add_argument("--out", default="reports/summary")
     a = ap.parse_args()
-    {"f1": f1, "f2": f2, "f3": f3, "f5": f5}[a.which](a)
+    {"f1": f1, "f2": f2, "f3": f3, "f5": f5, "f6": f6}[a.which](a)
 
 
 if __name__ == "__main__":
