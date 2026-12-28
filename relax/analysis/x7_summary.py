@@ -28,6 +28,8 @@ def main():
     R = pd.DataFrame(rows)
     R.drop(columns=["rules", "trace"], errors="ignore").to_csv(os.path.join(a.out, "x7_runs.csv"), index=False)
     per = []
+    RA = R
+    R = R[~R.method.str.contains("lsc")]  # the A9 arms are summarised separately below
     for ds, g in R.groupby("dataset"):
         r = dict(dataset=ds, N=int(g.N.iloc[0]), m=int(g.m.iloc[0]), empty=g.empty_bits.iloc[0])
         for meth in ("greedy-0.05", "greedy-0.1", "bb-0.05", "bb-0.1", "greedy+ls"):
@@ -79,6 +81,40 @@ def main():
         l_ = int((P["lifted median"] > P["ls median"] + 1e-6).sum())
         md += [f"Lifted gradient start against random start (same 60 s, median over seeds): better on {w}, "
                f"worse on {l_}, equal on {len(P) - w - l_} datasets.", ""]
+    # audit A9: the same candidate list for greedy, B&B and local search
+    same = []
+    for t in ("0.05", "0.1"):
+        for ds, g in RA.groupby("dataset"):
+            gb = g[g.method == f"greedy-{t}"].bits
+            bb = g[g.method == f"bb-{t}"]
+            lc = g[g.method == f"lsc-{t}"].bits
+            gl = g[g.method == f"greedy+lsc-{t}"].bits
+            if not len(lc):
+                continue
+            same.append(dict(t=t, dataset=ds, greedy=gb.min(), bb=bb.bits.min(), bb_proved=bool(bb.proved.iloc[0]),
+                             lsc_best=lc.min(), lsc_median=lc.median(), greedy_lsc=gl.min() if len(gl) else np.nan,
+                             ls_full_median=g[g.method == "ls"].bits.median()))
+    if same:
+        S = pd.DataFrame(same)
+        md += ["## Same candidates (audit A9): local search restricted to the greedy / B&B itemsets", "",
+               "lsc: local search whose rules are all mined candidates of support ≥ t (1–3 items), random start, "
+               "60 s including the mining time, 10 seeds; greedy+lsc: the same from the greedy list. "
+               "ls_full: the unrestricted local search above. B&B proved = optimal over the candidates.", "",
+               table(S, ".1f"), ""]
+        rows = []
+        for t, g in S.groupby("t"):
+            for m_, ref in (("lsc_median", "greedy"), ("lsc_median", "bb"), ("greedy_lsc", "bb"),
+                            ("ls_full_median", "lsc_median")):
+                d = g[m_] - g[ref]
+                rows.append(dict(t=t, method=m_, vs=ref, better=int((d < -1e-6).sum()), equal=int((d.abs() <= 1e-6).sum()),
+                                 worse=int((d > 1e-6).sum()), mean_diff_bits=float(d.mean())))
+            pr = g[g.bb_proved]
+            rows.append(dict(t=t, method="lsc_best", vs="bb (proved only)", better=int((pr.lsc_best < pr.bb - 1e-6).sum()),
+                             equal=int(((pr.lsc_best - pr.bb).abs() <= 1e-6).sum()), worse=int((pr.lsc_best > pr.bb + 1e-6).sum()),
+                             mean_diff_bits=float((pr.lsc_best - pr.bb).mean()) if len(pr) else np.nan))
+        md += ["Per dataset (bits; better = fewer). ls_full_median vs lsc_median is the benefit of the wider "
+               "language at the same search:", "", table(pd.DataFrame(rows), ".1f"), ""]
+        S.to_csv(os.path.join(a.out, "x7_same_cands.csv"), index=False)
     open(os.path.join(a.out, "X7.md"), "w").write("\n".join(md))
     print("\n".join(md))
 
