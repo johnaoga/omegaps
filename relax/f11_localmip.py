@@ -126,6 +126,7 @@ def summary(a):
     if g150:  # Gurobi from greedy at our budget: 150 s, one thread (model building not counted)
         T_ = T_.join(pd.DataFrame({"grb_150": {t: r.get("obj") for t, r in g150.items()},
                                    "grb_150_check": {t: r.get("check_ok") for t, r in g150.items()}}), how="left")
+    T_.rename_axis("tag").reset_index().to_csv(os.path.join(a.summary_dir, "f11_cells.csv"), index=False)
     if "grb_150" in T_:
         for ref in ("ls_150", "grb_w"):
             s = T_[["grb_150", ref]].dropna()
