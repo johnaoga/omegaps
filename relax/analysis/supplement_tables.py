@@ -7,15 +7,16 @@ and reports/supplement/tables_standalone.tex (the same in a minimal document, to
   python relax/analysis/supplement_tables.py                       # from reports/summary
   python relax/analysis/supplement_tables.py --e1-results results/e1   # also (re)writes e1_by_circuit.csv
 
-Contents (by content; the main paper's table numbers are not assumed):
-  S1  the 13 CP4IM datasets; S2 the 24 added OpenML datasets (X6); S3 the 38 large configurations (X1)
-  S4  rounding gap per circuit (E1, the per-circuit form of the rounding-gap table)
-  S5  training errors on all 65 circuits: search and gradient (E13, X2, X3 greedy, F5/F1 search at 150 s)
-  S6  the 65 circuits: MIP solvers (E13 cold, X3 warm, F11 equal budget, Local-MIP)
-  S7  the 65 circuits: starts of the local search (X2, all moves), median and best over 10 seeds
-  S8  search on CP4IM (F5): descent, Rueckert-Kramer, hybrids, per circuit
-  S9  the tuned noise settings of Rueckert-Kramer's walk (F2, reused by F5)
-  S10 depth-3 itemset trees (E6c), the runs behind the tic-tac-toe appendix
+Contents, following the TODO "supp" of the 29 Dec draft (main.tex); table numbers are that draft's:
+  datasets       the 13 CP4IM sets; the 24 added OpenML sets (X6); the 38 large configurations, sources and sizes (X1)
+  Table 3        the portfolio against its parents, per unit, all four rows (F5: real 5 x 30 s, one run of 150 s,
+                 the 38 configurations, 240 planted instances), and the tuned noise settings (F2)
+  Table 4        the relaxation as a start, per unit, all eight rows (X2 strict 150 s and the 10 late-fit gate
+                 circuits, F1 gates, X1, F6, X7 MDL lists, F4 CNF / scoring systems / thresholds)
+  Figure 3a      the 65 circuits: constant, greedy, MIPs from greedy, the figure's LS reference (X3.md), cold
+                 Gurobi and the median random run; and Table 5 per circuit (F11: Gurobi at 150 s, Local-MIP)
+  Appendix C     clustering (E7/E7B, 117 settings) and Boolean matrix factorisation (E8, 39 settings)
+Every caption's better / equal / worse count is recomputed here and matches the draft's tables.
 """
 from __future__ import annotations
 
@@ -152,33 +153,6 @@ def e1_by_circuit(results, out):
     return g
 
 
-def s4_e1(a):
-    g = pd.read_csv(os.path.join(a.summary, "e1_by_circuit.csv"))
-    meths = ["exact", "naive", "wthresh", "godel", "ste"]
-    mlab = dict(exact="exact", naive="naive", wthresh="w.\\ threshold", godel="G\\\"odel", ste="STE")
-    rows = []
-    for (d, t), q in g.groupby(["dataset", "task"], sort=False):
-        q = q.set_index("method")
-        best_t1 = q.t1_round.min()
-        best_po = q.polished.min()
-        for i, mth in enumerate(meths):
-            r = q.loc[mth]
-            rows.append((f"{esc(d)} & {CIRC[t]}" if i == 0 else " & ") +
-                        f" & {mlab[mth]} & {num(r.relaxed, 2)} & {num(r.own_round, 2)} & {int(r.lost_runs)} & "
-                        f"{num(max(r.max_loss_pts, 0), 2)} & {num(r.t1_round, 2, bold=abs(r.t1_round - best_t1) < 1e-9)} & "
-                        f"{num(r.polished, 2, bold=abs(r.polished - best_po) < 1e-9)} & {num(r.polished_best, 2)}")
-    n = int(g.runs.iloc[0])
-    cap = (r"Rounding gap per circuit (training data, \% error; mean over " + str(n) + r" seeds, $k=5$, depth-2 trees, "
-           r"1{,}000 epochs, prototype initialisation). Relaxed: the relaxed objective $F(\theta)$; rounded: each "
-           r"method's own rounding at $\tfrac12$; lost: runs whose error rose when rounded; max loss: the largest rise in "
-           r"points; T1: T1 sequential rounding; polished: after T1 and the 1-flip polish (mean, and best over seeds). "
-           r"Bold: lowest T1 and polished mean per circuit.")
-    return (r"\section{Rounding gap per circuit}" + "\n\n" +
-            longtable("l l l r r r r r r r", r"data & task & relaxation & relaxed & rounded & lost & max loss & T1 & polished & best pol.",
-                      rows, cap, "tab:s-e1", size=r"\footnotesize", sep="3pt"))
-
-
-# ------------------------------------------------------------------------------------------ the 65 circuits
 def _circuits(a):
     E = pd.read_csv(os.path.join(a.summary, "e13_ils.csv")).set_index("tag")
     X3 = pd.read_csv(os.path.join(a.summary, "x3_runs.csv"))
@@ -208,33 +182,9 @@ def best_known(a, E, X3, F, X2):
     return pd.concat(c, axis=1).min(axis=1).round(6)
 
 
-def s5_search(a):
-    E, X3, L, F, X2, tags = _circuits(a)
-    BK = best_known(a, E, X3, F, X2)
-    rows = []
-    for t in tags:
-        e, x = E.loc[t], X3.loc[t]
-        d, _, c = circ_key(t)
-        vals = [x.constant, x.greedy, e.grad_polished, e.grad_ils, e.random_ils, e.random_ils_median, L.loc[t, "ls_150"]]
-        best = BK[t]
-        cells = [num(v, bold=abs(float(v) - best) < 1e-9) for v in vals[:5]] + [num(vals[5]), num(vals[6])]
-        rows.append(f"{esc(d)} & {CIRC[c]} & {num(e.n)} & " + " & ".join(cells) + f" & {num(best)}")
-    cap = (r"Training errors on the 65 circuits: search and gradient. Constant: predict the majority class; "
-           r"greedy: the omegaps greedy (the MIPs' warm start). Gradient 1-flip: best of 40 runs (4 initialisations "
-           r"$\times$ 10 seeds) after T1 rounding and the 1-flip polish. ILS: 150~s of swap, permutation and iterated "
-           r"local search from the gradient model or a random model, best of 10 seeds (and median, random start). "
-           r"Ours 150~s: the final search at 150~s on one core, median of 10 seeds (itemset circuits: the portfolio "
-           r"of descent and walk, F5; $\alpha$-gate circuits: descent with gate restarts, F1). Best known: the lowest "
-           r"error of any single run of any method in the study (these columns, the MIPs of the next table, the "
-           r"starts and move sets of X2, and the runs of F1 and F5). "
-           r"Bold: equal to the best known.")
-    head = r"data & circuit & rows & constant & greedy & grad.\ 1-flip & ILS (grad.) & ILS (rand.) & ILS rand.\ med. & ours 150~s & best known"
-    return (r"\section{Training errors on all 65 circuits}" + "\n\n" +
-            longtable("l l r r r r r r r r r", head, rows, cap, "tab:s-65-search", size=r"\footnotesize", sep="3pt"))
-
-
 def s6_mip(a):
     E, X3, L, F, X2, tags = _circuits(a)
+    BK = best_known(a, E, X3, F, X2)
     rows = []
     for t in tags:
         e, x, f = E.loc[t], X3.loc[t], F.loc[t]
@@ -246,36 +196,15 @@ def s6_mip(a):
         rows.append(f"{esc(d)} & {CIRC[c]} & " + " & ".join(cells))
     cap = (r"Training errors on the 65 circuits: MIP solvers. Cold: HiGHS (1~h, 4 threads) and Gurobi (20~min, "
            r"16 threads) from no start. From greedy: warm-started with the greedy model, HiGHS 1~h, Gurobi 20~min "
-           r"on 16 threads, and Gurobi 150~s on one thread (our search's budget). Local-MIP 2.0.10 \citep{lin2024}: "
+           r"on 16 threads, and Gurobi 150~s on one thread (our search's budget). Local-MIP 2.0.10 \citep{LinZouCai2024}: "
            r"150~s on one core from its own start (cold) or from the greedy model (warm), median of 5 seeds, and "
-           r"20~min on one core from greedy (one seed). Ours: as in Table~\ref{tab:s-65-search}. $^{*}$: proved optimal.")
+           r"20~min on one core from greedy (one seed). Ours: our search at 150~s on one core, median of 10 seeds "
+           r"(itemset circuits: the portfolio; $\alpha$-gate circuits: descent with gate restarts). $^{*}$: proved optimal.")
     head = (r"data & circuit & HiGHS cold & Gurobi cold & HiGHS gr. & Gurobi gr. & Gurobi gr.\ 150~s & LMIP cold & LMIP warm & "
             r"LMIP warm 20~min & ours 150~s")
     return longtable("l l r r r r r r r r r", head, rows, cap, "tab:s-65-mip", size=r"\footnotesize", sep="3pt")
 
 
-def s7_starts(a):
-    E, X3, L, F, X2, tags = _circuits(a)
-    X = X2[X2.moves == "full"].set_index(["tag", "start"])
-    starts = ["random", "gradient", "prototype", "wthresh"]
-    rows = []
-    for t in tags:
-        d, _, c = circ_key(t)
-        med = [X.loc[(t, s), "med"] for s in starts]
-        bst = [X.loc[(t, s), "best"] for s in starts]
-        mm, bb = min(med), min(bst)
-        rows.append(f"{esc(d)} & {CIRC[c]} & " + " & ".join(num(v, bold=abs(v - mm) < 1e-9) for v in med) + " & " +
-                    " & ".join(num(v, bold=abs(v - bb) < 1e-9) for v in bst))
-    cap = (r"Starts of the local search on the 65 circuits (X2): training errors after 150~s per run (the start's CPU "
-           r"time included) of iterated local search with all moves, median and best over 10 seeds. Random: a random "
-           r"model; gradient: the exact relaxation after T1 rounding; prototype: the prototype initialisation, rounded; "
-           r"w.\ threshold: the weighted-threshold relaxation, rounded. Bold: lowest median and lowest best per circuit.")
-    head = (r"data & circuit & \multicolumn{4}{c}{median over 10 seeds} & \multicolumn{4}{c}{best of 10 seeds}\\"
-            r" & & random & gradient & prototype & w.\ thr. & random & gradient & prototype & w.\ thr.")
-    return longtable("l l r r r r r r r r", head, rows, cap, "tab:s-65-starts", size=r"\footnotesize", sep="3pt")
-
-
-# ------------------------------------------------------------------------------------- F5 and tuned noise
 def s8_f5(a):
     F = pd.read_csv(os.path.join(a.summary, "f5_real.csv"))
     M = F.pivot_table(index=["dataset", "task"], columns="method", values="best_err", aggfunc="median")
@@ -284,14 +213,16 @@ def s8_f5(a):
     for (d, t), r in M.iterrows():
         b = min(r[m] for m in meths)
         rows.append(f"{esc(d)} & {CIRC[t]} & " + " & ".join(num(r[m], bold=abs(r[m] - b) < 1e-9) for m in meths))
-    cap = (r"Descent, Rückert--Kramer's walk and their hybrids on CP4IM ($k=5$; F2 protocol: best of 5 restarts "
+    w, t_, l_ = _wtl(M["P-rot"], np.minimum(M["ours-full"], M["rk-tuned"]))
+    cap = (r"Row 1 of Table~3: descent, Rückert--Kramer's walk and their combinations on the 39 CP4IM circuits "
+           r"($k=5$; best of 5 restarts "
            r"of 30~s): median training errors over 10 seeds. Descent: best-improvement descent with ILS (all moves). "
            r"RK tuned: the walk with the noise of Table~\ref{tab:s-noise}. H1: ILS whose kicks are bursts of 500 walk "
            r"steps; H2: the walk with an exact descent every 2{,}000 steps; portfolio: alternating time slices of the "
            r"walk and the ILS, with rotating noise (no tuning) or the tuned noise. Bold: lowest median per circuit.")
     head = r"data & circuit & descent & RK tuned & H1 & H2 & portfolio & portfolio, tuned"
-    return (r"\section{Local search on CP4IM: descent, walk and hybrids}" + "\n\n" +
-            longtable("l l r r r r r r", head, rows, cap, "tab:s-f5"))
+    cap += f" Portfolio (rotating) against the better of descent and tuned walk: {w} better, {t_} equal, {l_} worse."
+    return longtable("l l r r r r r r", head, rows, cap, "tab:s-portfolio-real")
 
 
 def _noise(v):
@@ -324,35 +255,305 @@ def s9_noise(a):
 
 
 # ------------------------------------------------------------------------------------------------- E6c
-def s10_e6c(a):
-    C = pd.read_csv(os.path.join(a.summary, "e6c_folds.csv"))
-    confs = ["items", "grad", "ig3-topG", "ig10-topG", "random-G", "mined3-all"]
-    lab = dict(items="items", grad="+ gradient", **{"ig3-topG": "+ top gain 3\\%", "ig10-topG": "+ top gain 10\\%",
-                                                    "random-G": "+ random", "mined3-all": "+ all mined"})
-    M = C.pivot_table(index="dataset", columns="config", values="test_acc", aggfunc="mean") * 100
+def _wtl(a, b):
+    return int((a < b).sum()), int((a == b).sum()), int((a > b).sum())
+
+
+def _wtl_line(w, t, l_, what):
+    return f"Better / equal / worse for {what}: {w} / {t} / {l_}."
+
+
+# --------------------------------------------------------------------------------- Table 3: the portfolio
+def t3_f5x2(a):
+    F = pd.read_csv(os.path.join(a.summary, "f5_x2.csv"))
+    M = F.pivot_table(index=["dataset", "task"], columns="method", values="best_err", aggfunc="median")
+    rows = []
+    for (d, t), r in M.iterrows():
+        par = min(r["ours-full"], r["rk-tuned"])
+        rows.append(f"{esc(d)} & {CIRC[t]} & {num(r['ours-full'])} & {num(r['rk-tuned'])} & {num(par)} & "
+                    f"{num(r['P-rot'], bold=r['P-rot'] < par)} & {num(r['rk-0.25'])} & {num(r['H1'])}")
+    w, t_, l_ = _wtl(M["P-rot"], np.minimum(M["ours-full"], M["rk-tuned"]))
+    cap = (r"Row 2 of Table~3: one run of 150~s per seed on the 39 CP4IM circuits ($k=5$), median training errors "
+           r"over 10 seeds. Better parent: the lower of the descent and the tuned walk. Also shown: the walk with "
+           r"noise 0.25 and H1 (the descent with walk bursts as kicks). Portfolio against the better parent: "
+           f"{w} better, {t_} equal, {l_} worse.")
+    return longtable("l l r r r r r r", r"data & circuit & descent & walk, tuned & better parent & portfolio & walk, 0.25 & H1",
+                     rows, cap, "tab:s-portfolio-150")
+
+
+def t3_x1(a):
+    F = pd.read_csv(os.path.join(a.summary, "f5_x1.csv"))
+    M = F.pivot_table(index=["family", "data", "task", "k"], columns="method", values="ls_err", aggfunc="median")
+    d = "ours-full (X1 rand_ls)"
+    order = {"indep": 0, "corr": 1, "real": 2}
+    M = M.reset_index().assign(o=lambda q: q.family.map(order)).sort_values(["o", "data", "task", "k"])
+    rows = []
+    for _, r in M.iterrows():
+        bp, bd = round(r["P-rot"], 2), round(r[d], 2)
+        rows.append(f"{esc(r.data)} & {CIRC[r.task]} & {int(r.k)} & {num(r[d])} & {num(r['P-rot'], bold=bp < bd)} & "
+                    f"{num(r['rk-0.25'])}")
+    w, t_, l_ = _wtl(M["P-rot"].round(2), M[d].round(2))
+    cap = (r"Row 3 of Table~3: the 38 large configurations (sizes in Table~\ref{tab:s-x1}), training errors (rows) at "
+           r"the configuration's budget $B$, median over 10 seeds. The parent is the descent (no tuned noise exists "
+           r"for these data); the walk with noise 0.25 is shown for reference. Bold: the portfolio is lower. "
+           f"{w} better, {t_} equal, {l_} worse for the portfolio.")
+    return longtable("l l r r r r", r"data & task & $k$ & descent & portfolio & walk, 0.25", rows, cap, "tab:s-portfolio-x1",
+                     size=r"\footnotesize")
+
+
+def t3_planted(a):
+    P = pd.read_csv(os.path.join(a.summary, "f5_planted.csv"))
+    meths = ["ours-full", "rk-tuned", "P-rot", "P-tuned", "H1", "H2"]
+    S = P.pivot_table(index=["k", "m", "l", "N"], columns="method", values="solved", aggfunc="sum")
+    n = P.groupby(["k", "m", "l", "N", "method"]).size().unstack()["P-rot"]
+    rows = [f"$k={k}$, $m={m}$, $\\ell={l}$ & {num(N)} & {int(n.loc[(k, m, l, N)])} & " +
+            " & ".join(str(int(S.loc[(k, m, l, N), c])) for c in meths) for (k, m, l, N) in S.index]
+    rows.append(r"\midrule all & & " + str(int(n.sum())) + " & " + " & ".join(str(int(S[c].sum())) for c in meths))
+    W = P.pivot_table(index=["k", "m", "l", "N", "inst"], columns="method", values="best_err")
+    w, t_, l_ = _wtl(W["P-rot"], np.minimum(W["ours-full"], W["rk-tuned"]))
+    cap = (r"Row 4 of Table~3: noise-free planted DNFs ($k$ terms of $\ell$ items over $m$ uniform items, $N$ rows), "
+           r"best of 5 restarts of 12~s, stopped at zero errors; instances solved to zero errors. Descent and tuned "
+           r"walk as in Table~\ref{tab:s-portfolio-real}; P: the portfolio with rotating or tuned noise; H1, H2 as "
+           r"there. Per instance, the portfolio against the better parent: "
+           f"{w} better, {t_} equal, {l_} worse.")
+    return longtable("l r r r r r r r r", r"family & $N$ & inst. & descent & walk, tuned & P, rotating & P, tuned & H1 & H2",
+                     rows, cap, "tab:s-portfolio-planted")
+
+
+# ------------------------------------------------------------------------------ Table 4: relaxation start
+def t4_x2(a):
+    X = pd.read_csv(os.path.join(a.summary, "x2_runs.csv"))
+    X = X[X.moves == "full"].copy()
+    X["tag"] = X.tag.str.replace("-α", "_soft", regex=False)
+    g = X[X.start == "gradient"].groupby("tag").start_s
+    late = g.max() > 150
+    M = X.pivot_table(index="tag", columns="start", values="err_150s", aggfunc="median")
+    B = X.pivot_table(index="tag", columns="start", values="best_err", aggfunc="median")
+    rows = []
+    for t in sorted(M.index, key=circ_key):
+        d, _, c = circ_key(t)
+        if late[t]:
+            rows.append(f"{esc(d)} & {CIRC[c]} & {num(g.median()[t], 0)} & -- & {num(M.loc[t, 'random'])} & "
+                        f"{num(B.loc[t, 'gradient'])} & {num(B.loc[t, 'random'])}")
+        else:
+            gr, rn = M.loc[t, "gradient"], M.loc[t, "random"]
+            rows.append(f"{esc(d)} & {CIRC[c]} & {num(g.median()[t], 0)} & {num(gr, bold=gr < rn)} & "
+                        f"{num(rn, bold=rn < gr)} & & ")
+    ok = M.index[~late.reindex(M.index).values]
+    w, t_, l_ = _wtl(M.loc[ok, "gradient"], M.loc[ok, "random"])
+    cap = (r"Row 1 of Table~4 (and the paragraph on gates): iterated local search with all moves from the exact "
+           r"relaxation (rounded and polished) or from a random model, median training errors over 10 seeds. Fit: "
+           r"median time of the relaxation's fit in seconds. On the " + str(len(ok)) + r" circuits where every fit "
+           r"ended within 150~s, both are read at a strict 150~s, fit included (" + f"{w} better, {t_} equal, {l_} worse "
+           r"for the relaxation). On the other " + str(int(late.sum())) + r", the fit alone takes longer; their last "
+           r"two columns give the final errors with the fit's extra time counted in the relaxation's favour. "
+           r"Bold: the lower median.")
+    head = (r"data & circuit & fit (s) & \multicolumn{2}{c}{at 150~s} & \multicolumn{2}{c}{fit + 150~s}\\"
+            r" & & & relaxation & random & relaxation & random")
+    return (r"\section{Exact relaxations as a start (Table~4)}" + "\n\n" +
+            longtable("l l r r r r r", head, rows, cap, "tab:s-relax-x2", size=r"\footnotesize"))
+
+
+def t4_f1(a):
+    F = pd.read_csv(os.path.join(a.summary, "f1_x2.csv"))
+    F = F[F.moves == "full"]
+    M = F.pivot_table(index=["dataset", "task"], columns="start", values="best_err", aggfunc="median")
+    S = F[F.start == "gradient"].groupby(["dataset", "task"]).start_s.median()
+    rows = []
+    for (d, t), r in M.iterrows():
+        c = t + "-soft"
+        rows.append(f"{esc(d)} & {CIRC[c]} & {num(S[(d, t)], 0)} & {num(r.gradient, bold=r.gradient < r.random)} & "
+                    f"{num(r.random, bold=r.random < r.gradient)} & {num(r.prototype)} & {num(r.wthresh)}")
+    w, t_, l_ = _wtl(M.gradient, M.random)
+    cap = (r"Row 2 of Table~4: the 26 gate circuits, descent with gate restarts and all moves, 150~s after the start "
+           r"(the relaxation's fit, in column ``fit'', is not counted, which favours it), median training errors over "
+           r"10 seeds, by start; the prototype and weighted-threshold starts are shown for reference. "
+           f"{w} better, {t_} equal, {l_} worse for the relaxation against the random start. Bold: the lower of the two.")
+    return longtable("l l r r r r r", r"data & circuit & fit (s) & relaxation & random & prototype & w.\ threshold",
+                     rows, cap, "tab:s-relax-gates")
+
+
+def t4_x1(a):
+    S = pd.read_csv(os.path.join(a.summary, "x1_by_config.csv"))
+    P = S.pivot_table(index=["family", "data", "task", "k"], columns="method", values="err_B")
+    T = S.pivot_table(index=["family", "data", "task", "k"], columns="method", values="t_star", dropna=False)
+    order = {"indep": 0, "corr": 1, "real": 2}
+    P = P.reset_index().assign(o=lambda q: q.family.map(order)).sort_values(["o", "data", "task", "k"]).set_index(
+        ["family", "data", "task", "k"])
+    rows = []
+    for idx, r in P.iterrows():
+        f, d, t, k = idx
+        g, rn = round(r.grad_full, 2), round(r.rand_ls, 2)
+        tt = T.loc[idx] if idx in T.index else None
+        rows.append(f"{esc(d)} & {CIRC[t]} & {k} & {num(r.grad_full, 3, bold=g < rn)} & {num(r.rand_ls, 3, bold=rn < g)} & "
+                    f"{num(r.grad_mb, 3)} & {num(r.sub2k, 3)} & {num(r.greedy, 3)} & "
+                    f"{num(tt.grad_full, 0) if tt is not None and f != 'real' else '--'} & {num(tt.rand_ls, 0) if tt is not None and f != 'real' else '--'}")
+    w, t_, l_ = _wtl(P.grad_full.round(2), P.rand_ls.round(2))
+    cap = (r"Row 3 of Table~4: the 38 large configurations, training error (\%) at the budget $B$ of "
+           r"Table~\ref{tab:s-x1}, median over 10 seeds. Relaxation: full-batch fit, rounding, descent, then $B$ "
+           r"seconds of search; random: $B$ seconds of search from a random model; also the mini-batch fit, search on "
+           r"a 2{,}000-row subsample, and greedy. Time: median seconds to reach the planted error (planted data). "
+           f"At two decimals: {w} better, {t_} equal, {l_} worse for the relaxation against random.")
+    head = r"data & task & $k$ & relaxation & random & mini-batch & subsample & greedy & time, relax.\ & time, random"
+    return longtable("l l r r r r r r r r", head, rows, cap, "tab:s-relax-x1", size=r"\footnotesize", sep="3pt")
+
+
+def t4_f6(a):
+    F = pd.read_csv(os.path.join(a.summary, "f6_runs.csv"))
+    meths = ["grad-2k", "grad-k", "hybrid", "descent"]
+    R = F.pivot_table(index=["fam", "noise", "N"], columns="method", values="reached", aggfunc="sum")
+    E = F.pivot_table(index=["fam", "noise", "N"], columns="method", values="best_err", aggfunc="median")
+    rows = []
+    for idx in R.index:
+        f, nz, N = idx
+        rows.append(f"{esc(f)} & {esc(nz)} & {num(N)} & " + " & ".join(str(int(R.loc[idx, m])) for m in meths) + " & " +
+                    " & ".join(num(E.loc[idx, m]) for m in meths))
+    Q = F.pivot_table(index=["fam", "N", "noise", "inst"], columns="method", values="best_err")
+    w, t_, l_ = _wtl(Q["grad-2k"], Q.hybrid)
+    cap = (r"Row 4 of Table~4: hard planted DNFs, 10 terms of $\ell$ items over $m$ items ($m=64,\ell=8$ and "
+           r"$m=100,\ell=10$), 5 instances per cell, equal CPU time. grad-2k: the relaxation with $2k$ terms, "
+           r"pruned to $k$, then search; grad-k: with $k$ terms; hybrid: the portfolio from a random model; descent: "
+           r"the descent alone. Left: instances that reach the planted model's error; right: median final training "
+           f"errors. Per instance, grad-2k against the portfolio: {w} better, {t_} equal, {l_} worse.")
+    head = (r"family & noise & $N$ & \multicolumn{4}{c}{reached (of 5)} & \multicolumn{4}{c}{median errors}\\"
+            r" & & & grad-2k & grad-k & portfolio & descent & grad-2k & grad-k & portfolio & descent")
+    return longtable("l l r r r r r r r r r", head, rows, cap, "tab:s-relax-f6", size=r"\footnotesize", sep="3pt")
+
+
+def t4_x7(a):
+    X = pd.read_csv(os.path.join(a.summary, "x7_runs.csv"))
+    M = X.pivot_table(index="dataset", columns="method", values="bits", aggfunc="median")
+    Bst = X.pivot_table(index="dataset", columns="method", values="bits", aggfunc="min")
+    meta = X.groupby("dataset")[["N", "m", "empty_bits"]].first()
     rows = []
     for d, r in M.iterrows():
-        b = max(r[c] for c in confs)
-        rows.append(f"{esc(d)} & " + " & ".join(num(r[c], 1, bold=abs(r[c] - b) < 1e-9) for c in confs))
-    rows.append(r"\midrule mean & " + " & ".join(num(M[c].mean(), 1) for c in confs))
-    cap = (r"Optimal depth-3 trees (DL8.5) over the items and added itemset tests: mean test accuracy (\%) over "
-           r"10 folds. + gradient: the itemsets learned by the gradient circuits ($|G|$ per fold); + top gain: the $|G|$ "
-           r"mined 2--3-itemsets of highest information gain at support $\ge 3\%$ or $\ge 10\%$; + random: $|G|$ random "
-           r"itemsets of the same sizes; + all mined: all mined itemsets (support $\ge 10\%$, top 2{,}000). Bold: best per dataset.")
-    T = C[C.dataset == "ttt"].sort_values(["config", "fold"])
-    trow = []
-    for c in confs:
-        q = T[T.config == c]
-        trow.append(f"{lab[c]} & {num(q.n_sets.mean(), 1)} & {num(100 * q.train_acc.mean(), 1)} & {num(100 * q.test_acc.mean(), 1)} & "
-                    f"{num(100 * q.test_acc.min(), 1)}--{num(100 * q.test_acc.max(), 1)} & {num(q.n_literals.mean(), 1)} & "
-                    f"{num(q.itemset_tests.mean(), 1)} & {int(q.timeout.sum())}")
-    cap2 = (r"Tic-tac-toe, depth-3 trees, per test pool over the 10 folds: added itemsets, train and test accuracy "
-            r"(mean, and the range of test accuracy over folds), literals in the tree, internal nodes that test an "
-            r"itemset, and folds that hit the time limit.")
-    return (r"\section{Depth-3 itemset trees}" + "\n\n" +
-            longtable("l r r r r r r", r"dataset & " + " & ".join(lab[c] for c in confs), rows, cap, "tab:s-e6c") +
-            longtable("l r r r r r r r", r"test pool & itemsets & train & test & test range & literals & itemset tests & timeouts",
-                      trow, cap2, "tab:s-e6c-ttt"))
+        rows.append(f"{esc(d)} & {num(meta.loc[d, 'N'])} & {num(meta.loc[d, 'm'])} & {num(meta.loc[d, 'empty_bits'], 1)} & "
+                    f"{num(r.get('greedy-0.05'), 1)} & {num(r.get('bb-0.05'), 1)} & {num(r.get('greedy+ls'), 1)} & "
+                    f"{num(r.get('ls'), 1)} & {num(r.get('lifted'), 1)} & {num(min(Bst.loc[d].dropna()), 1)}")
+    w, t_, l_ = _wtl(M.lifted.round(1), M.ls.round(1))
+    cap = (r"Row 5 of Table~4: MDL rule lists ($K=5$ slots, full data), description length in bits, median over "
+           r"seeds. Empty: the empty list; greedy and branch and bound of the probabilistic rule lists (threshold "
+           r"0.05); greedy + search; search from a random list (60~s); search from the lifted relaxation (60~s); "
+           f"best: the lowest found by any run. Lifted against random: {w} better, {t_} equal, {l_} worse.")
+    head = r"data & $N$ & $m$ & empty & greedy & B\&B & greedy + search & random + search & lifted + search & best"
+    return longtable("l r r r r r r r r r", head, rows, cap, "tab:s-relax-mdl", size=r"\footnotesize", sep="3pt")
+
+
+def t4_f4(a):
+    F = pd.read_csv(os.path.join(a.summary, "f4_folds.csv"))
+    A = F.pivot_table(index=["part", "dataset"], columns="method", values="test_acc", aggfunc="mean") * 100
+    Lt = F.pivot_table(index=["part", "dataset"], columns="method", values="literals", aggfunc="mean")
+    out = []
+    for part, g, l, ttl in (("cnf", "cnf-grad", "cnf-ls", "CNF rules ($k=5$)"),
+                            ("score", "score-grad", "score-ls-kick", "scoring systems"),
+                            ("thresh", "thr-grad", "thr-ls", "learned thresholds")):
+        q = A.loc[part].dropna(subset=[g, l])
+        rows = []
+        for d, r in q.iterrows():
+            rows.append(f"{esc(d)} & {num(r[g], 1, bold=r[g] > r[l] + 1e-9)} & {num(r[l], 1, bold=r[l] > r[g] + 1e-9)} & "
+                        f"{num(Lt.loc[(part, d), g], 1)} & {num(Lt.loc[(part, d), l], 1)}")
+        rows.append(r"\midrule mean & " + f"{num(q[g].mean(), 2)} & {num(q[l].mean(), 2)} & "
+                    f"{num(Lt.loc[part][g].mean(), 1)} & {num(Lt.loc[part][l].mean(), 1)}")
+        w, t_, l_ = int((q[g] > q[l] + 1e-9).sum()), int(((q[g] - q[l]).abs() <= 1e-9).sum()), int((q[g] < q[l] - 1e-9).sum())
+        extra = " with gate restarts" if part == "score" else ""
+        cap = (f"Rows 6--8 of Table~4: {ttl}, test accuracy (\\%) and literals, mean over 10 folds; the relaxation "
+               f"(fit, T1 rounding, polish) against local search{extra} at equal time. {w} better, {t_} equal, {l_} "
+               "worse for the relaxation. Bold: the higher accuracy.")
+        out.append(longtable("l r r r r", r"data & relaxation & search & literals, relax. & literals, search", rows, cap,
+                             f"tab:s-relax-{part}"))
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------ Figure 3a: MIP solvers
+def _x3_ls_best(a):
+    """The figure's reference, as X3's summary computed it (column ls_best of its part-A table in X3.md)."""
+    t = open(os.path.join(a.summary, "X3.md")).read().split("\n")
+    i = next(k for k, l in enumerate(t) if l.startswith("| tag") and "ls_best" in l)
+    j = i
+    while j < len(t) and t[j].startswith("|"):
+        j += 1
+    rows = [[c.strip() for c in l.strip("|").split("|")] for l in t[i:j] if not set(l) <= set("|-: ")]
+    D = pd.DataFrame(rows[1:], columns=rows[0]).set_index("tag")
+    return D.ls_best.astype(float)
+
+
+def fig3a(a):
+    E, X3, L, F, X2, tags = _circuits(a)
+    ls_ref = _x3_ls_best(a)
+    rmed = E.random_ils_median
+    ref = X3.grb_w.round(6)
+    n_reach, n_below = int((ref <= ls_ref.reindex(ref.index)).sum()), int((ref < ls_ref.reindex(ref.index)).sum())
+    n_med = int((rmed <= E.gurobi.round()).sum())  # MIP objectives are integers up to float noise
+    BK = best_known(a, E, X3, F, X2)
+    rows = []
+    for t in tags:
+        e, x = E.loc[t], X3.loc[t]
+        d, _, c = circ_key(t)
+        rows.append(f"{esc(d)} & {CIRC[c]} & {num(e.n)} & {num(x.constant)} & {num(x.greedy)} & "
+                    f"{num(x.highs_w, star=bool(x.highs_opt))} & {num(x.grb_w, star=bool(x.grb_w_opt))} & "
+                    f"{num(ls_ref[t])} & {num(e.gurobi, star=bool(e.gurobi_opt))} & {num(rmed[t])} & {num(BK[t])}")
+    cap = (r"Figure~3a: training errors on the 65 circuits. Constant: the majority class; greedy: the omegaps greedy, "
+           r"the warm start of both MIPs. From greedy: HiGHS (1~h, 4 threads) and Gurobi (20~min, 16 threads). LS "
+           r"best: the reference of the figure, the best model of the iterated local search runs (all starts and move "
+           r"sets, 150~s per run; Gurobi reaches it on " + str(n_reach) + r" circuits and ends below it on " + str(n_below) +
+           r"). Gurobi cold (20~min, 16 threads) and the median of 10 runs of the search from a random model: the "
+           r"median run reaches or beats cold Gurobi on " + str(n_med) + r" of 65. Best known: the lowest error of any "
+           r"single run of any method, including the later gate restarts and the portfolio. $^{*}$: proved optimal.")
+    head = (r"data & circuit & rows & constant & greedy & HiGHS gr. & Gurobi gr. & LS best & Gurobi cold & "
+            r"random, median & best known")
+    return (r"\section{MIP solvers on the 65 circuits (Figure~3a, Table~5)}" + "\n\n" +
+            longtable("l l r r r r r r r r r", head, rows, cap, "tab:s-fig3a", size=r"\footnotesize", sep="3pt"))
+
+
+# --------------------------------------------------------------------------- Appendix C: clustering, BMF
+def c_e7(a):
+    C = pd.read_csv(os.path.join(a.summary, "e7b_best.csv"))
+    G = pd.read_csv(os.path.join(a.summary, "e7_clustering.csv")).set_index(["dataset", "k", "min_frac", "objective"])
+    M = C.pivot_table(index=["dataset", "objective", "k", "min_frac"], columns="method", values="errors", aggfunc="first")
+    Fz = C.pivot_table(index=["dataset", "objective", "k", "min_frac"], columns="method", values="feasible", aggfunc="first")
+    rows = []
+    for idx, r in M.iterrows():
+        d, ob, k, mf = idx
+        g = G.loc[(d, k, mf, ob)] if (d, k, mf, ob) in G.index else None
+        ge = None
+        if g is not None:
+            ge = g.grb_errors if pd.notna(g.grb_errors) else (g.grb_obj if ob == "cp2019" else None)
+        lr = r["exact-lagrangian+repair"]
+        cells = []
+        for mth in ("exact-lagrangian", "exact-auglag", "exact-lagrangian+repair"):
+            v = r[mth]
+            cells.append(num(v) + ("" if bool(Fz.loc[idx, mth]) else r"$^{\dagger}$"))
+        rows.append(f"{esc(d)} & {esc(ob)} & {k} & {num(100 * mf, 0)} & " + " & ".join(cells) + " & " +
+                    (num(ge, star=bool(g.grb_opt)) if ge is not None and g is not None else "--"))
+    feas = int(Fz["exact-lagrangian+repair"].astype(bool).sum())
+    cap = (r"Appendix~C, clustering: every row covered by exactly one of $k$ patterns, each cluster at least the "
+           r"given share of rows. Objective cp2019: errors \citep{Aoga2019}; desc: errors plus description length. "
+           r"Errors of the best of 5 seeds of the exact relaxation with a Lagrangian penalty, an augmented Lagrangian, "
+           r"and the Lagrangian with the repair step; $^{\dagger}$: infeasible. Gurobi: 15~min, 16 threads; $^{*}$ "
+           f"proved optimal. With the repair, {feas} of {len(M)} settings are feasible.")
+    head = r"data & objective & $k$ & min.\ (\%) & Lagrangian & aug.\ Lagrangian & with repair & Gurobi"
+    return (r"\section{Clustering and factorisation (Appendix~C)}" + "\n\n" +
+            longtable("l l r r r r r r", head, rows, cap, "tab:s-clustering", size=r"\footnotesize"))
+
+
+def c_e8(a):
+    B = pd.read_csv(os.path.join(a.summary, "e8_bmf.csv"))
+    rows = []
+    for _, r in B.iterrows():
+        vals = [r.grad_best, r.asso, r["asso+polish"], r.greedy, r.highs, r.grb_warm]
+        b = np.nanmin([v for v in vals if pd.notna(v)])
+        rows.append(f"{esc(r.dataset)} & {int(r.k)} & {num(r.cells)} & " +
+                    " & ".join(num(v, bold=pd.notna(v) and abs(v - b) < 1e-9) for v in [r.grad_best, r.grad_median]) + " & " +
+                    " & ".join(num(v, bold=pd.notna(v) and abs(v - b) < 1e-9) for v in [r.asso, r["asso+polish"], r.greedy]) +
+                    f" & {num(r.highs, star=r.highs_opt == 1)} & {num(r.grb_warm, bold=pd.notna(r.grb_warm) and abs(r.grb_warm - b) < 1e-9)} & {num(r.grb_bound)}")
+    cap = (r"Appendix~C, Boolean matrix factorisation of the item matrices with $k$ factors: reconstruction errors "
+           r"in cells. Relaxation: the exact relaxation, block T1 rounding and block polish, best and median of 5 "
+           r"seeds; ASSO \citep{Miettinen2008} with its best $\tau$, and with the same polish; the omegaps greedy (1~h); "
+           r"HiGHS (1~h, small matrices; $^{*}$ proved optimal); Gurobi (15~min) warm-started from the better of the "
+           r"relaxation and ASSO + polish, with its final bound. Bold: lowest error.")
+    head = r"data & $k$ & cells & relax.\ best & relax.\ med. & ASSO & ASSO + polish & greedy & HiGHS & Gurobi & bound"
+    return longtable("l r r r r r r r r r r", head, rows, cap, "tab:s-bmf", size=r"\footnotesize", sep="3pt")
+
 
 
 def main():
@@ -364,11 +565,14 @@ def main():
     a = ap.parse_args()
     if a.e1_results:
         e1_by_circuit(a.e1_results, os.path.join(a.summary, "e1_by_circuit.csv"))
-    parts = [s1_cp4im(a), s2_x6(a), s3_x1(a), s4_e1(a), s5_search(a), s6_mip(a), s7_starts(a), s8_f5(a),
-             s9_noise(a), s10_e6c(a)]
+    parts = [s1_cp4im(a), s2_x6(a), s3_x1(a),
+             r"\section{The portfolio against its parents (Table~3)}" + "\n\n" + s8_f5(a), t3_f5x2(a), t3_x1(a),
+             t3_planted(a), s9_noise(a),
+             t4_x2(a), t4_f1(a), t4_x1(a), t4_f6(a), t4_x7(a), t4_f4(a),
+             fig3a(a), s6_mip(a), c_e7(a), c_e8(a)]
     os.makedirs(a.out, exist_ok=True)
     body = ("%% Generated by relax/analysis/supplement_tables.py from reports/summary; do not edit by hand.\n"
-            "%% Needs booktabs and longtable. \\citep{lin2024} refers to Local-MIP (Lin et al., CP 2024).\n\n" +
+            "%% Needs booktabs and longtable. Citation keys follow the paper's references.bib (LinZouCai2024, Aoga2019, Miettinen2008).\n\n" +
             "\n".join(parts))
     open(os.path.join(a.out, "tables.tex"), "w").write(body)
     doc = (r"\documentclass[10pt]{article}" "\n" r"\usepackage[letterpaper,margin=0.8in]{geometry}" "\n"
