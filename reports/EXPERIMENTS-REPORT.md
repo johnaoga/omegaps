@@ -792,6 +792,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F10 | BoolXAI against our search under the same total-literal limit (new `--max-total` in the Rust search) | 13 CP4IM × L ∈ {5, 10, 15, 20, 30, 50} × 10 seeds, 150 s each: our CL gates and itemsets (k = 5), BoolXAI native and Or/And/AtLeast (780 jobs) | Done | From 10 literals up, our gate circuits reach lower training error on 11–12 of 13 sets at every limit, never worse (p ≤ 0.001; per run 605 / 98 / 77 against native). At 5 literals BoolXAI ties our gates and beats our itemset DNF (11 of 13): negated literals and its operators buy more per literal. BoolXAI never uses more than 5–9 literals |
 | F11 | Local-MIP (Lin et al., CP 2024) on the 65 X3 MIPs; Gurobi at our budget | 65 MIPs (written by Gurobi, with the completed greedy start) × cold / warm 150 s (5 seeds) / warm 1,200 s, one core (715 runs); Gurobi from greedy, 150 s, 1 thread (65) | Done | Local-MIP never beats our 150 s search on any circuit; it reaches it on 12 (cold), 16 (warm) and 20 (warm, 20 min) of 65. Gurobi at our budget: also never better, reaches it on 20 (35 with 20 min × 16 threads). At equal budget the two MIP solvers tie (12 / 31 / 22) |
 | F12 | Dash et al. (2018) column generation as a heuristic under F10's limits | 13 CP4IM × 6 limits: Hamming-loss LP master with the literal bound, AIX360 beam-search pricing, exact final IP (HiGHS), 150 s (78 runs); our itemset search choosing k ∈ {2, 3, 5, 8, 10} in the same 150 s, 10 seeds (780) | Done | Ours better in 35 of 78 (dataset, limit) cells, equal in 38, worse in 5 (spli at L ≥ 20, where 10 terms are too few; vote and soyb once each). Our gate circuits: 50 / 25 / 3. With k fixed at 5, itemsets lose 19 / 24 / 35 (too few terms at large L); with k = L our CL search fails (all-positive plateau) |
+| F13 | Our search from the empty model at k = L (F12's setting); the time question | 13 CP4IM × 6 limits × 10 seeds, CL, k = L, `--max-total L`, empty start, ILS and portfolio arms, 150 s each, error traced at 2 s, 20 s, 150 s and at BRCG's time (1,560 runs) | Done | Fixes F12's failure (73 / 4 / 1 against the random start) and converges in under 2 s, then stalls. At BRCG's time it ties BRCG (27 / 33 / 18); it loses to choosing k ≤ 10 (11 / 34 / 33) except on spli. Post hoc, best-k plus a 2 s empty-start run beats BRCG in 38 cells and loses in 3 |
 | Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1179,7 +1180,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
-## Follow-up experiments F1–F12 (second and third memos, then F8–F12)
+## Follow-up experiments F1–F13 (second and third memos, then F8–F13)
 
 The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
 
@@ -1642,7 +1643,40 @@ The defensible claim is about representation. A single gate expresses threshold 
 
 **Finding.** As a heuristic for small DNFs, column generation is a strong baseline: it beats BoolXAI and our k = 5 itemsets.
 - *Our search with a free number of terms wins or ties in 73 of 78 cells.* It loses only where more than 10 terms are needed.
-- *A weakness found on the way.* Our CL search from random starts fails at large k: 20 or more patterns under a total cap, or 50 patterns without the portfolio. A start that switches most patterns off would be the fix to try.
+- *A weakness found on the way.* Our CL search from random starts fails at large k: 20 or more patterns under a total cap, or 50 patterns without the portfolio. A start that switches most patterns off would be the fix to try; F13 tries the empty model.
+
+### F13 — our search from the empty model at k = L
+
+**Question.** F12 found that our CL search fails at k = L from a random start. The author's pilot (`summary/f13_pilot.csv`: 6 sets × L ∈ {20, 50} × 2 seeds, 20 s) started from the empty model instead and beat the 150 s random start in all 12 cases (spli L = 50: 192 against 692). Does this hold on all 78 cells? How does it compare with BRCG, and how fast is it: what is our error after 2 s, about BRCG's time?
+
+**Setup** (`relax/f13_empty.py`, `summary/F13.md`; the memo's specification was not available, so this follows the pilot).
+- *The empty model.* A start file with every pattern switched off and empty, so every row is predicted negative. No code change: patterns are switched on and grown by the ordinary moves, within the cap.
+- *F12's setting.* CL, k = L, `--max-total L`, 13 CP4IM sets × L ∈ {5, 10, 15, 20, 30, 50} × seeds 0–9, one core.
+- *Two arms of 150 s each.* ILS (`--moves full`) and the F5 portfolio (`--hybrid`), 1,560 runs.
+- *The time question.* The improvement trace of each run gives its error at any time: reported at 2 s, 20 s (the pilot) and 150 s, and at BRCG's own time in each cell (median 2.2 s).
+- *Pilot check.* 35 of the 48 pilot rows are reproduced exactly at 20 s (spli L = 50 ILS: 192). The rest differ by timing alone: the search runs a fixed time, not a fixed number of moves.
+
+**Results** (training errors; per cell, median over 10 seeds; better / equal / worse for F13 over the 78 (dataset, L) cells).
+
+| F13 (ILS from empty) | against BRCG | against k = L from random, 150 s | against best k ≤ 10, 150 s (F12) | against gates, k = 5 (F10) |
+| --- | --- | --- | --- | --- |
+| at BRCG's time (median 2.2 s) | 27 / 33 / 18 (p = 0.23) | — | — | — |
+| at 2 s | 27 / 33 / 18 | 73 / 4 / 1 | 11 / 33 / 34 | 1 / 22 / 55 |
+| at 150 s | 27 / 34 / 17 (p = 0.17) | 73 / 4 / 1 (p = 8·10⁻²¹) | 11 / 34 / 33 (p = 0.001) | 1 / 23 / 54 |
+
+- *The empty start removes the failure.* Against k = L from random it is better in 73 cells and worse in 1, for both arms (hybrid 69 / 7 / 2). Examples at L = 50: krkp 41 against 1,527, spli 192 against 692.
+- *It converges within a second and then stalls.* The median time of the best model is 0.4 s at L = 50 (0.07 s at L = 20). Only 10 % of runs improve after 2 s, and 3 % after 20 s. So 2 s and 150 s give almost the same table.
+  - The model fills the cap at once (literals = L in the median run) with many short patterns (19 at L = 50, about 2.6 items each). Under a full cap the kicks cannot specialise, as in F12.
+- *The time question.* At BRCG's own time, our error ties BRCG's (27 / 33 / 18, p = 0.23).
+  - Ours wins where many literals help: krkp 41 against 160 at L = 50 and 56 against 136 at L = 30, aust 29 against 43, hecl 5.5 against 7.
+  - It loses on mush at small L (164 against 120 at L = 5, 40 against 8 at L = 10), ttt at L = 30–50 (92 and 46 against 0), and spli at L = 30–50 (291 and 192 against 277 and 180).
+- *It does not replace choosing k.* Against F12's best k ≤ 10 it is better in 11 cells and worse in 33.
+  - It wins on spli from L = 20 on (L = 50: 192 against 358), where more than 10 terms are needed.
+  - It loses where a few longer terms are right: krkp L = 50 3 against 41, ttt L = 30 0 against 92, mush L = 10 8 against 40.
+- *ILS against the portfolio,* per run at 150 s: ILS is better in 185 runs, equal in 443, and worse in 152.
+- *Post hoc, not run as one method:* the better of F12's best-k run and F13's 2 s ILS run, per seed (152 s in all). It is better than BRCG in 38 cells, equal in 37 and worse in 3 (spli L = 30 and 50, vote L = 50; p = 1·10⁻⁸). It is never worse than best-k alone (11 better, 67 equal).
+
+**Finding.** Starting from the empty model fixes the large-k failure of F12, needs no code change, and reaches its result in under 2 s. That ties BRCG at BRCG's own time. But it stalls once the cap is full. The fix for the claim: our search with a 2 s empty-start run added to the choice of k. In 152 s, that beats BRCG in 38 of 78 cells and loses only in 3.
 
 ## Audit of 28 December 2026: what changed
 
@@ -1676,7 +1710,7 @@ Below, each finding with what was done and what it changes.
 
 ## Conclusions
 
-*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8–F12 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
+*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8–F13 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
 
 1. **The theory holds numerically** (E0, E1, X7, X8).
    - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
@@ -1691,7 +1725,7 @@ Below, each finding with what was done and what it changes.
      - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
    - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1). Neither the walk extended to gates nor a search over gates for DNFs improves on them (F8).
    - Against BoolXAI, the closest prior local search with m-of-n gates, our search reaches lower training error on 12 of 13 sets, and on 11 of 13 when BoolXAI gets 10× the time (F9). Under the same total-literal limit it wins at every limit from 10 to 50 literals; at 5, BoolXAI ties or wins (F10).
-   - Against Dash et al.'s column generation under the same literal limits, our itemset search (choosing k ≤ 10) wins or ties in 73 of 78 cells, losing where more than 10 terms are needed (F12). Our CL search from random starts fails at large k (≥ 20 patterns under a total cap).
+   - Against Dash et al.'s column generation under the same literal limits, our itemset search (choosing k ≤ 10) wins or ties in 73 of 78 cells, losing where more than 10 terms are needed (F12). Our CL search from random starts fails at large k (≥ 20 patterns under a total cap). Starting from the empty model fixes this and converges in under 2 s, but then stalls: at BRCG's own time (about 2 s) it ties BRCG (27 / 33 / 18), and only adding it to the choice of k beats BRCG clearly (38 / 37 / 3, post hoc; F13).
 3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
    - Random starts tie gradient starts on the 55 X2 circuits where the gradient start fits in the 150 s budget (1 / 52 / 2). On the other 10 it overruns the budget and still ends worse (X2, corrected after the audit). On the X1 configurations up to 10⁶ rows, 34 of 38 tie, although the gradient pipelines had their fit time on top of the same search budget. Random starts arrive 4–280 times sooner.
    - The lifted MDL start ties a random one (X7).
