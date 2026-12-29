@@ -785,7 +785,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F6 | The gradient's best chance: hard planted DNFs up to 10⁶ rows (memo 3) | 2 families (10 terms of 8–10 items) × 6 N (3,200 to 10⁶) × noise 0 / 5 % × 5 instances; grad-k, grad-2k (pruned), hybrid, descent at equal CPU time | Done | Hybrid reaches the planted error on 120 of 120, grad-2k 111, grad-k 15, descent 0. Per instance the hybrid ties or beats grad-2k (9 / 111 / 0) and is several times faster (10⁶ rows: 54–389 s against 775–1,070 s). The relaxation beats only the descent alone |
 | F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs); 18 numeric X6 sets rerun with train-only binning (audit) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.3 to +1.2, medians 0, P(ROPE) ≥ 0.99). Tuned rules: RL gates no significant gain (+1.4, p = 0.07, median +0.2); CL gates +2.2 (p = 0.012) but median +0.1, over twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
 | F8 | Search in the space of m-of-n gates: RK's walk extended to α-gates, and DNF search over gates then tightening (`f8_gates.patch`) | 240 planted-gate instances, 26 α circuits × 10 seeds, the 240 F2 DNFs, 39 CP4IM itemset circuits × 10 seeds (1,130 jobs) | Done | Negative on both. The gate walk loses to gate restarts on planted gates (107 against 118 of 240 at the planted error; per instance 34 / 99 / 107) and ties on α circuits (3 / 21 / 2). Gate space never beats the hybrid on planted DNFs (166 and 192 against 229 of 240) and ties it on real circuits (1 / 37 / 1) |
-| F9 | BoolXAI (Rosenberg et al. 2023) as a baseline | F7 protocol on 37 datasets (370 jobs, tuned complexity and penalty); training error after 150 s and 1,500 s on 13 CP4IM sets (299 runs) | Done | Accuracy: tuned CL gates +2.6 (22 / 3 / 12, p = 0.009), RL gates +2.9 (p = 0.024); itemset circuits tie it (+0.4, +1.5, p ≥ 0.37), at 3× its literals (4.6). Search: our 5-gate circuits reach lower training error on 12 of 13 sets (tie zoo) and still 11 of 13 against BoolXAI at 10× the time (spli 61 against 330, krkp 23 against 180) |
+| F9 | BoolXAI (Rosenberg et al. 2023) as a baseline | F7 protocol on 37 datasets (370 jobs, tuned complexity and penalty); training error after 150 s and 1,500 s on 13 CP4IM sets (299 runs) | Done | Accuracy: tuned CL gates +2.6 (22 / 3 / 12, p = 0.009), RL gates +2.9 (p = 0.024); itemset circuits tie it (+0.4, +1.5, p ≥ 0.37), at 3× its literals (4.6). Search: our 5-gate circuits reach lower training error on 12 of 13 sets (tie zoo) and still 11 of 13 against BoolXAI at 10× the time (spli 61 against 330, krkp 23 against 180). Under F7's literal limits 7 / 15 / 31 (370 more jobs) BoolXAI ties every tree family (m-of-n trees +1.7 at L = 31, p_Holm 0.21) |
 | Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1488,6 +1488,10 @@ The defensible claim is about representation. A single gate expresses threshold 
   - gates: Or, And, AtLeast, depth 2. This contains every CL gate circuit, and allows any number of gates and negated items.
   - It is paired with F8's runs on the same sets and seeds: CL-α with k = 5 (gate restarts and gate walk), and the CL itemset portfolio.
   - BoolXAI makes about 1,400 moves per second (4 runs of 53,000–59,000 iterations in 150 s), so native also gets 10× the time (1,500 s, 3 seeds) to separate its search from its speed.
+- *lim* (370 jobs). BoolXAI under the F7 trees' shared literal limits L ∈ {7, 15, 31}, on the same folds.
+  - BoolXAI caps complexity (operators + literals), not literals, so F9 adds a literal cap: a proposed move over the cap is drawn again, as BoolXAI treats its own complexity cap, and the random start is capped too.
+  - Candidates: cap ℓ ∈ {3, 5, 7, 10, 15, 20, 31} × the 3 regularization values, each fitted once on the 5 inner splits. For each L, the candidate with ℓ ≤ L and the fewest inner errors is refit, as F7 chooses trees.
+  - Every returned formula is checked to have at most L literals.
 
 **Results** (`summary/F9.md`; tests over datasets as in F7).
 
@@ -1518,9 +1522,22 @@ The defensible claim is about representation. A single gate expresses threshold 
   - Even k = 5 itemset DNFs beat BoolXAI at 150 s on 11 of 13 sets (p = 0.006). At 1,500 s they win on 8, tie on 3 and lose on 2 (spli, lymp).
   - The median BoolXAI formula has 5–10 literals with no complexity cap. Annealing with random moves rarely grows a formula that pays.
 
+- *At equal literal limits* (lim; Δ = trees − BoolXAI):
+
+| L | BoolXAI | tree, items | tree, itemsets | tree, m-of-n | Δ m-of-n | W / T / L (BoolXAI) | p (Holm) | P(BoolXAI worse) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | 85.18 % (3.9 lit.) | 84.41 (4.4) | 84.58 (4.4) | 84.66 (4.5) | −0.53 | 19 / 2 / 16 | 1.0 | 0.21 |
+| 15 | 85.33 (4.6) | 85.38 (7.3) | 85.53 (7.2) | 85.72 (7.4) | +0.39 | 13 / 3 / 21 | 0.70 | 0.79 |
+| 31 | 85.62 (5.0) | 86.12 (10.2) | 86.54 (11.0) | 87.28 (10.7) | +1.67 | 15 / 2 / 20 | 0.21 (p = 0.07) | 0.95 |
+
+  - Under every limit BoolXAI ties all three tree families: no difference is significant, and none of its own is either. At L = 7 it is ahead of every tree family by 0.5–0.8 points, also not significant.
+  - It does not use a larger limit. Its mean size grows only from 3.9 to 5.0 literals as L goes from 7 to 31, while the trees grow from 4.4 to 10–11. Inner CV picks the smallest cap (3) in 111 of 370 folds even at L = 31.
+  - At L = 31 the m-of-n trees lead by 1.7 points, not significant after Holm. The lead comes from the datasets where F9 cv found BoolXAI's search falling short: monks2 +12.2, spli +11.5, ttt +9.9, balance +7.9, sonar +6.3, mush +5.8. BoolXAI's best datasets are small and noisy: hecl −6.1, spect −3.7, ionosphere −3.7, audi −3.2.
+
 **Finding.** On the one task BoolXAI covers, our gate circuits are more accurate (+2.6 points over 37 datasets, p = 0.009). Our search fits the training data far better than BoolXAI's, even when BoolXAI gets ten times the time and a larger language.
 - *The cost is size.* BoolXAI's tuned formulas are 3–8 times smaller, and our itemset circuits only tie it.
-- *What the paper can claim.* A better search over the same kind of language, and the multi-task circuits. It cannot claim higher accuracy per literal.
+- *Under shared literal limits, a tie.* With 7, 15 or 31 literals, BoolXAI ties our DL8.5 trees over items, itemsets or m-of-n tests: no significant difference either way. At L = 31 the m-of-n trees lead by 1.7 points (p = 0.07, Holm 0.21). That lead comes from concepts BoolXAI's search does not find (monks2, spli, ttt, balance), not from more literals per se.
+- *What the paper can claim.* A better search over the same kind of language, and the multi-task circuits. It cannot claim higher accuracy per literal: at equal limits BoolXAI's formulas, with fewer literals still, are as accurate as our trees.
 
 ## Audit of 28 December 2026: what changed
 
@@ -1585,7 +1602,7 @@ Below, each finding with what was done and what it changes.
 6. **Held-out accuracy is a sanity check, not a selling point** (X4, F7).
    - Tuned local-search rule models reach 90.4–90.6 %, level with RIPPER (90.5) at the same size.
    - Inner-CV tuning of k and λ adds more (1.0–1.7 points on 37 datasets) than any choice of representation or optimiser.
-   - Tuned gate circuits beat tuned BoolXAI by 2.6–2.9 points (p ≤ 0.024), but at 3–8 times its literals; itemset circuits tie it (F9).
+   - Tuned gate circuits beat tuned BoolXAI by 2.6–2.9 points (p ≤ 0.024), but at 3–8 times its literals; itemset circuits tie it (F9). Under shared literal limits (7, 15, 31) BoolXAI ties our trees over items, itemsets and m-of-n tests (F9).
 7. **Where exact methods still help** (E6b, X3, E9b).
    - DL8.5 over learned itemsets gives good trees, but not better than over items at equal size (F7).
    - Gurobi from a greedy or local-search start closes small circuits and proves optimality.
