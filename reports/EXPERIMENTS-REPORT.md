@@ -784,6 +784,8 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F5 | One search for both regimes: hybrids of descent and RK's walk (memo 3) | F2 again (390 real + 240 planted, 6 methods), X2 budget (390 × 6), X1 configurations (760 runs) | Done | The portfolio (time slices of an RK walk and the ILS, rotating noise) is never clearly worse than the better parent: real 0 / 39 / 0 circuits, X2 budget 0 / 38 / 1, planted 227 of 240 against RK's 229 and descent's 145 (per instance 7 / 228 / 5); X1 3 / 30 / 5 configurations, losses ≤ 0.1 %, and it escapes the poker RL trap (−4 %). Rotating noise = tuned noise. Interleaved hybrids (H1, H2) each fail one regime |
 | F6 | The gradient's best chance: hard planted DNFs up to 10⁶ rows (memo 3) | 2 families (10 terms of 8–10 items) × 6 N (3,200 to 10⁶) × noise 0 / 5 % × 5 instances; grad-k, grad-2k (pruned), hybrid, descent at equal CPU time | Done | Hybrid reaches the planted error on 120 of 120, grad-2k 111, grad-k 15, descent 0. Per instance the hybrid ties or beats grad-2k (9 / 111 / 0) and is several times faster (10⁶ rows: 54–389 s against 775–1,070 s). The relaxation beats only the descent alone |
 | F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs); 18 numeric X6 sets rerun with train-only binning (audit) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.3 to +1.2, medians 0, P(ROPE) ≥ 0.99). Tuned rules: RL gates no significant gain (+1.4, p = 0.07, median +0.2); CL gates +2.2 (p = 0.012) but median +0.1, over twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
+| F8 | Search in the space of m-of-n gates: RK's walk extended to α-gates, and DNF search over gates then tightening (`f8_gates.patch`) | 240 planted-gate instances, 26 α circuits × 10 seeds, the 240 F2 DNFs, 39 CP4IM itemset circuits × 10 seeds (1,130 jobs) | Done | Negative on both. The gate walk loses to gate restarts on planted gates (107 against 118 of 240 at the planted error; per instance 34 / 99 / 107) and ties on α circuits (3 / 21 / 2). Gate space never beats the hybrid on planted DNFs (166 and 192 against 229 of 240) and ties it on real circuits (1 / 37 / 1) |
+| F9 | BoolXAI (Rosenberg et al. 2023) as a baseline | F7 protocol on 37 datasets (370 jobs, tuned complexity and penalty); training error after 150 s and 1,500 s on 13 CP4IM sets (299 runs) | Done | Accuracy: tuned CL gates +2.6 (22 / 3 / 12, p = 0.009), RL gates +2.9 (p = 0.024); itemset circuits tie it (+0.4, +1.5, p ≥ 0.37), at 3× its literals (4.6). Search: our 5-gate circuits reach lower training error on 12 of 13 sets (tie zoo) and still 11 of 13 against BoolXAI at 10× the time (spli 61 against 330, krkp 23 against 180) |
 | Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1171,7 +1173,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
-## Follow-up experiments F1–F7 (second and third memos)
+## Follow-up experiments F1–F9 (second and third memos, then F8 and F9)
 
 The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
 
@@ -1429,6 +1431,97 @@ The parents for reference: ours-full solves 145 of the 240 planted instances and
 
 The defensible claim is about representation. A single gate expresses threshold concepts that DNFs need many terms for (E4T, X5), and this is where the accuracy gains are (monks2, balance, car). Gates are not more accurate on typical tabular data. The monks2 and balance gains are on nominal data, so the audit's binning issue cannot have produced them.
 
+### F8 — search in the space of m-of-n gates
+
+**Question.** Two ways to use gates inside the search (`f8_gates.patch`, `relax/f8_gates.py`, `src/solvers/local_search/gates.rs`):
+- (a) *Gate walk.* Does Rückert–Kramer's example-driven walk, extended to α-gates and run in the F5 portfolio (`--gate-walk --hybrid`), help on gate circuits as the walk helps on DNFs?
+  - A misclassified row is drawn, and one gate that can correct it moves one unit of margin towards it.
+  - The unit moves are: add a present item; drop an absent item and lower α; or change α.
+  - If no single gate can correct the row, a gate on the row's decision path is moved. This one change was made to the patch, to match `rk_step`; the patch moved any gate.
+- (b) *Gate space.* Does searching an itemset circuit over gates, then tightening each gate to an AND by the cheapest change, help on DNFs (`--gate-space`, with or without the walk)?
+
+**Setup.** Every method of a job starts from the same seeds and gets the same time.
+- *gates:* ten planted a-of-n gates over 64 items, 5-of-8, 8-of-10 and 9-of-10, N ∈ {800, 1,600, 3,200, 10⁴}, label noise 0 or 5 %, 10 instances. Best of 5 restarts × 12 s, stopped at 0 errors on clean data. Baseline: F1's gate restarts.
+- *alpha:* the 26 α circuits of X2, 10 seeds, 150 s.
+- *planted:* the 240 F2 DNF instances, 5 × 12 s.
+- *real:* 13 CP4IM × CL / RL / PDT itemset circuits, k = 5, 10 seeds, 150 s. Baseline: the F5 portfolio.
+
+**Results** (`summary/F8.md`).
+- *Gate walk, planted gates.*
+  - It reaches the planted error on 107 of 240 instances, against 118 for gate restarts. Per instance it is better on 34, equal on 99 and worse on 107 (sign test p = 5·10⁻¹⁰).
+  - It helps only on clean 9-of-10 gates (3,200 and 10⁴ rows: 20 against 16).
+  - It loses on 5-of-8 with 1,600 rows (5 against 16) and on noisy 9-of-10 with 3,200 rows (0 against 6).
+  - The pilot's gains on 3,200-row instances (`pilot_f8.csv`) do not hold over all sizes.
+- *Gate walk, α circuits.* 3 better (aust CL, aust RL, spli CL 61 against 68), 21 equal, 2 worse (spli RL 47.5 against 39, ttt RL 92 against 53), in medians over seeds.
+- *Gate space, planted DNFs.*
+  - Instances solved: gate space 166 of 240, gate space with the walk 192, the portfolio 229.
+  - It is never better per instance: 0 / 166 / 74 and 0 / 192 / 48.
+  - The losses are the 10-term families from 200 rows up. Tightening a gate solution costs the errors the walk avoids.
+- *Gate space, real circuits.* Tied: 1 better, 37 equal and 1 worse on 39 circuits, for both variants.
+
+**Finding.** Neither use of gates inside the search helps.
+- RK's walk does not carry over to α-gates. The unit-margin moves are too weak against gate restarts, which re-draw a whole gate.
+- Searching DNFs through gates and tightening them loses to searching DNFs directly.
+- F1's gate restarts stay the search for gates, and F5's portfolio the search for itemsets.
+
+### F9 — BoolXAI (Rosenberg et al. 2023) as a baseline
+
+**Question.** The closest prior work: local search over Boolean formulas with m-of-n gates, with public code ([BoolXAI](https://github.com/fidelity/boolxai), Rosenberg et al., MAKE 2023).
+- *What BoolXAI does.* It learns one formula over items and negated items with And, Or, AtLeast, AtMost and Choose operators, by simulated annealing over local moves, under caps on complexity (operators + literals) and depth.
+- *How we differ.*
+  - Several tasks in one circuit language: rule lists, trees and others, not only one classifier.
+  - Exact move evaluation, descent with restarts and the RK portfolio, against Metropolis acceptance of random moves.
+  - The exact relaxation, and solver certificates.
+- *What F9 measures.* How BoolXAI compares on the one task it covers, concept learning: held-out accuracy, and training error at equal time.
+
+**Setup** (`relax/f9_boolxai.py`, boolxai 1.0.0).
+- *Our changes to BoolXAI.* The search is BoolXAI's own. We change only the following:
+  - the metric is accuracy (our objective), computed with NumPy;
+  - every fit gets a wall-clock budget, split into 4 annealing runs whose schedule length comes from the measured iteration rate. A pilot found no clear winner among 1, 4 and 16 runs. At the 3 s inner budget, 4 runs give schedules of about 500 iterations, BoolXAI's default;
+  - every run sees all training rows (`max_samples=None`), and it runs on one core, as ours do.
+- *Compatibility fixes.* Its pins (numpy 1.24, scikit-learn 1.2) predate Python 3.12, so it is installed without them. Its `predict` fails under scikit-learn 1.6, so `best_rule_` is evaluated directly.
+- *cv* (370 jobs). The F7 protocol: the same 37 datasets, outer and inner folds, training-only binning and budgets (inner fits 3 s, refit best of 3 × 10 s).
+  - BoolXAI is tuned over max_complexity ∈ {5, 8, 12, 20, 30, 50} × regularization ∈ {10⁻⁴ (default), 10⁻³, 10⁻²}, with depth ≤ 3 and all operators: 18 settings, against F7's 24.
+  - It is compared with F7's tuned circuits on the same folds.
+- *opt* (299 runs). Training error on the 13 CP4IM sets, 10 seeds, 150 s (the X2 budget), no complexity cap, no penalty. Two languages:
+  - native: all operators, depth 3;
+  - gates: Or, And, AtLeast, depth 2. This contains every CL gate circuit, and allows any number of gates and negated items.
+  - It is paired with F8's runs on the same sets and seeds: CL-α with k = 5 (gate restarts and gate walk), and the CL itemset portfolio.
+  - BoolXAI makes about 1,400 moves per second (4 runs of 53,000–59,000 iterations in 150 s), so native also gets 10× the time (1,500 s, 3 seeds) to separate its search from its speed.
+
+**Results** (`summary/F9.md`; tests over datasets as in F7).
+
+| tuned, 37 datasets | test acc. % | literals (mean) | vs BoolXAI: Δ | W / T / L | p | P(better) |
+| --- | --- | --- | --- | --- | --- | --- |
+| BoolXAI | 85.37 | 4.6 | | | | |
+| CL itemsets | 85.76 | 15.2 | +0.39 | 19 / 2 / 16 | 0.51 | 0.70 |
+| RL itemsets | 86.90 | 13.3 | +1.53 | 16 / 2 / 19 | 0.37 | 0.89 |
+| CL gates | 87.99 | 35.5 | +2.62 | 22 / 3 / 12 | 0.009 | 1.00 |
+| RL gates | 88.27 | 28.6 | +2.90 | 20 / 2 / 15 | 0.024 | 1.00 |
+
+- *Accuracy.*
+  - Our gate circuits beat BoolXAI significantly, by 2.6–2.9 points. Itemset circuits tie it.
+  - BoolXAI's models are 3–8 times smaller. Inner CV picks its smallest cap (complexity 5) in 145 of 370 folds, and 14 % of its formulas have at most one literal.
+  - It wins on small noisy sets, where tiny formulas generalise: hecl +8.1 over CL itemsets, heart-statlog +4.8, spect +6.3, haberman +4.6.
+  - It loses where a larger model is needed and its search does not find one: ttt 75.4 against 100, krkp 89.5 against 99.5, spli 82.0 against 94.1–96.4, mush 95.3 against 100, monks1 94.8 against 100.
+- *Search, training errors after 150 s* (median over seeds):
+
+| | aust | hecl | krkp | mush | prtu | spli | ttt | vote |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BoolXAI gates, 150 s | 69 | 49 | 245 | 120 | 50.5 | 467.5 | 236 | 12.5 |
+| BoolXAI native, 150 s | 65.5 | 33 | 180 | 96 | 42.5 | 491 | 188 | 9 |
+| BoolXAI native, 1,500 s | 64 | 29 | 180 | 4 | 41 | 330 | 172 | 9 |
+| ours, CL itemsets k = 5 (portfolio) | 45 | 22 | 71 | 0 | 34 | 492 | 92 | 7 |
+| ours, CL gates k = 5 (gate restarts) | 7.5 | 0 | 23 | 0 | 26 | 68 | 92 | 0 |
+
+  - Our 5-gate circuits reach lower training error than every BoolXAI arm on 12 of 13 sets (zoo: all 0; sign test p = 0.0005). At 10× the time BoolXAI still loses on 11 of 13 (p = 0.001). Its native language is larger (depth 3, negations, any number of gates).
+  - Even k = 5 itemset DNFs beat BoolXAI at 150 s on 11 of 13 sets (p = 0.006). At 1,500 s they win on 8, tie on 3 and lose on 2 (spli, lymp).
+  - The median BoolXAI formula has 5–10 literals with no complexity cap. Annealing with random moves rarely grows a formula that pays.
+
+**Finding.** On the one task BoolXAI covers, our gate circuits are more accurate (+2.6 points over 37 datasets, p = 0.009). Our search fits the training data far better than BoolXAI's, even when BoolXAI gets ten times the time and a larger language.
+- *The cost is size.* BoolXAI's tuned formulas are 3–8 times smaller, and our itemset circuits only tie it.
+- *What the paper can claim.* A better search over the same kind of language, and the multi-task circuits. It cannot claim higher accuracy per literal.
+
 ## Audit of 28 December 2026: what changed
 
 An external reproducibility audit (`OmegaPS_experiments_audit.zip`, at commit cdeb5b7) re-ran the correctness checks and re-analysed the committed CSVs.
@@ -1461,7 +1554,7 @@ Below, each finding with what was done and what it changes.
 
 ## Conclusions
 
-*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
+*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8 and F9 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
 
 1. **The theory holds numerically** (E0, E1, X7, X8).
    - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
@@ -1474,7 +1567,8 @@ Below, each finding with what was done and what it changes.
      - real circuits: 0 / 39 / 0 at circuit level;
      - planted DNFs: 227 of 240, against the walk's 229 and descent's 145;
      - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
-   - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1).
+   - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1). Neither the walk extended to gates nor a search over gates for DNFs improves on them (F8).
+   - Against BoolXAI, the closest prior local search with m-of-n gates, our search reaches lower training error on 12 of 13 sets, and on 11 of 13 when BoolXAI gets 10× the time (F9).
 3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
    - Random starts tie gradient starts on the 55 X2 circuits where the gradient start fits in the 150 s budget (1 / 52 / 2). On the other 10 it overruns the budget and still ends worse (X2, corrected after the audit). On the X1 configurations up to 10⁶ rows, 34 of 38 tie, although the gradient pipelines had their fit time on top of the same search budget. Random starts arrive 4–280 times sooner.
    - The lifted MDL start ties a random one (X7).
@@ -1491,6 +1585,7 @@ Below, each finding with what was done and what it changes.
 6. **Held-out accuracy is a sanity check, not a selling point** (X4, F7).
    - Tuned local-search rule models reach 90.4–90.6 %, level with RIPPER (90.5) at the same size.
    - Inner-CV tuning of k and λ adds more (1.0–1.7 points on 37 datasets) than any choice of representation or optimiser.
+   - Tuned gate circuits beat tuned BoolXAI by 2.6–2.9 points (p ≤ 0.024), but at 3–8 times its literals; itemset circuits tie it (F9).
 7. **Where exact methods still help** (E6b, X3, E9b).
    - DL8.5 over learned itemsets gives good trees, but not better than over items at equal size (F7).
    - Gurobi from a greedy or local-search start closes small circuits and proves optimality.
