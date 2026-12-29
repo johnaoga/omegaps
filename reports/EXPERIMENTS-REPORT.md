@@ -793,6 +793,7 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F11 | Local-MIP (Lin et al., CP 2024) on the 65 X3 MIPs; Gurobi at our budget | 65 MIPs (written by Gurobi, with the completed greedy start) × cold / warm 150 s (5 seeds) / warm 1,200 s, one core (715 runs); Gurobi from greedy, 150 s, 1 thread (65) | Done | Local-MIP never beats our 150 s search on any circuit; it reaches it on 12 (cold), 16 (warm) and 20 (warm, 20 min) of 65. Gurobi at our budget: also never better, reaches it on 20 (35 with 20 min × 16 threads). At equal budget the two MIP solvers tie (12 / 31 / 22) |
 | F12 | Dash et al. (2018) column generation as a heuristic under F10's limits | 13 CP4IM × 6 limits: Hamming-loss LP master with the literal bound, AIX360 beam-search pricing, exact final IP (HiGHS), 150 s (78 runs); our itemset search choosing k ∈ {2, 3, 5, 8, 10} in the same 150 s, 10 seeds (780) | Done | Ours better in 35 of 78 (dataset, limit) cells, equal in 38, worse in 5 (spli at L ≥ 20, where 10 terms are too few; vote and soyb once each). Our gate circuits: 50 / 25 / 3. With k fixed at 5, itemsets lose 19 / 24 / 35 (too few terms at large L); with k = L our CL search fails (all-positive plateau) |
 | F13 | Our search from the empty model at k = L (F12's setting); the time question | 13 CP4IM × 6 limits × 10 seeds, CL, k = L, `--max-total L`, empty start, ILS and portfolio arms, 150 s each, error traced at 2 s, 20 s, 150 s and at BRCG's time (1,560 runs) | Done | Fixes F12's failure (73 / 4 / 1 against the random start) and converges in under 2 s, then stalls. At BRCG's time it ties BRCG (27 / 33 / 18); it loses to choosing k ≤ 10 (11 / 34 / 33) except on spli. Post hoc, best-k plus a 2 s empty-start run beats BRCG in 38 cells and loses in 3 |
+| F14 | Our error after 2 s, the time BRCG takes | F12's arms (gates k = 5, itemsets k = 5, best k ≤ 10) rerun at 2 s and at BRCG's own time per cell, 78 cells × 10 seeds (4,680 runs); F13 from its traces | Done | At 2 s, gates beat BRCG 48 / 26 / 4 and the best-k DNF 32 / 41 / 5, within a few cells of 150 s (50 / 25 / 3 and 35 / 38 / 5). Over datasets the DNF is lower on 8, higher on 1 at 2 s (p = 0.09). The draft's p = 0.019 at 150 s does not reproduce (0.042 two-sided, 0.021 one-sided) |
 | Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1180,7 +1181,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
-## Follow-up experiments F1–F13 (second and third memos, then F8–F13)
+## Follow-up experiments F1–F14 (second and third memos, then F8–F14)
 
 The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
 
@@ -1678,6 +1679,37 @@ The defensible claim is about representation. A single gate expresses threshold 
 
 **Finding.** Starting from the empty model fixes the large-k failure of F12, needs no code change, and reaches its result in under 2 s. That ties BRCG at BRCG's own time. But it stalls once the cap is full. The fix for the claim: our search with a 2 s empty-start run added to the choice of k. In 152 s, that beats BRCG in 38 of 78 cells and loses only in 3.
 
+### F14 — our error after 2 s, the time column generation takes
+
+**Question.** Dash et al.'s learner (BRCG, F12) stops by itself, after 2.2 s in the median, while our search used its full 150 s. What is our error after 2 s?
+
+**Setup** (`relax/f14_two_seconds.py`, `summary/F14.md`).
+- *Reruns.* Each of our arms that F12 compared with BRCG, on the same 78 (dataset, L) cells and 10 seeds, with a budget of 2 s and with BRCG's own measured time in that cell (rounded up to 0.1 s). 4,680 runs.
+  - The arms: gates (k = 5), itemsets (k = 5), and itemsets with the budget split over k ∈ {2, 3, 5, 8, 10}.
+- *F13's empty start* needs no rerun: its traces give its error at 2 s.
+- *BRCG's time.* 33 of 78 cells finish within 2 s and 61 within 5 s; the maximum is 150 s. Our budget counts from the start of the search, after the data are loaded (a few ms); BRCG's includes its setup.
+
+**Results** (training errors, medians over 10 seeds; better / equal / worse for ours against BRCG over 78 cells).
+
+| ours | 2 s | BRCG's time | 150 s (F10/F12) |
+| --- | --- | --- | --- |
+| gates, k = 5 | 48 / 26 / 4 | 48 / 25 / 5 | 50 / 25 / 3 |
+| itemsets, best k ≤ 10 | 32 / 41 / 5 | 32 / 40 / 6 | 35 / 38 / 5 |
+| itemsets, k = 5 | 19 / 24 / 35 | 19 / 23 / 36 | 19 / 24 / 35 |
+| itemsets, k = L, empty start (F13) | 27 / 33 / 18 | 27 / 33 / 18 | 27 / 34 / 17 |
+
+- *Nearly everything is found in the first 2 s.* The 150 s median is lower than the 2 s median in only 12 of 78 cells for the best-k DNF, and in 26 for the gates.
+  - Mean over the 13 sets at L = 50: DNF 33.7 errors at 2 s against 32.3 at 150 s; gates 23.7 against 21.8; BRCG 32.7.
+- *Per limit, DNF against BRCG at 2 s:* 4 / 9 / 0 (L = 5), 4 / 8 / 1, 4 / 9 / 0, 8 / 4 / 1, 7 / 5 / 1, 5 / 6 / 2 (L = 50). At 150 s the first three are 5 / 8 / 0, 5 / 7 / 1, 5 / 8 / 0; the last three are unchanged.
+- *Over datasets* (mean over the six limits of the median errors), the DNF has the lower mean against BRCG on:
+  - 8 datasets at 2 s, higher on 1 (Wilcoxon p = 0.09 two-sided, 0.045 one-sided);
+  - 10 at 150 s, higher on 1 (p = 0.042 two-sided, 0.021 one-sided).
+  - The gates at 2 s: lower on 10, higher on 1 (p = 0.032).
+- *spli,* where more than 10 terms are needed, is the same at 2 s as at 150 s: 358 against BRCG's 180 at L = 50.
+- *A check for the draft.* It quotes p = 0.019 for the DNF over datasets at 150 s. The same data give 0.042 with scipy's default two-sided Wilcoxon test (2 zero differences dropped), 0.023 with zeros kept (Pratt), and 0.021 one-sided; none gives 0.019.
+
+**Finding.** Time is not what separates our search from column generation. At 2 s, about BRCG's own time, our gate circuits beat BRCG in 48 of 78 cells and lose in 4, and the best-k DNF wins in 32 and loses in 5. That is within a few cells of the 150 s results. The remaining 148 s improve the median in at most a third of the cells, and by little.
+
 ## Audit of 28 December 2026: what changed
 
 An external reproducibility audit (`OmegaPS_experiments_audit.zip`, at commit cdeb5b7) re-ran the correctness checks and re-analysed the committed CSVs.
@@ -1710,7 +1742,7 @@ Below, each finding with what was done and what it changes.
 
 ## Conclusions
 
-*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8–F13 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
+*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8–F14 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
 
 1. **The theory holds numerically** (E0, E1, X7, X8).
    - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
@@ -1725,7 +1757,7 @@ Below, each finding with what was done and what it changes.
      - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
    - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1). Neither the walk extended to gates nor a search over gates for DNFs improves on them (F8).
    - Against BoolXAI, the closest prior local search with m-of-n gates, our search reaches lower training error on 12 of 13 sets, and on 11 of 13 when BoolXAI gets 10× the time (F9). Under the same total-literal limit it wins at every limit from 10 to 50 literals; at 5, BoolXAI ties or wins (F10).
-   - Against Dash et al.'s column generation under the same literal limits, our itemset search (choosing k ≤ 10) wins or ties in 73 of 78 cells, losing where more than 10 terms are needed (F12). Our CL search from random starts fails at large k (≥ 20 patterns under a total cap). Starting from the empty model fixes this and converges in under 2 s, but then stalls: at BRCG's own time (about 2 s) it ties BRCG (27 / 33 / 18), and only adding it to the choice of k beats BRCG clearly (38 / 37 / 3, post hoc; F13).
+   - Against Dash et al.'s column generation under the same literal limits, our itemset search (choosing k ≤ 10) wins or ties in 73 of 78 cells, losing where more than 10 terms are needed (F12). This holds at 2 s, about BRCG's own time: gates 48 / 26 / 4 and DNF 32 / 41 / 5 against BRCG (F14). Our CL search from random starts fails at large k (≥ 20 patterns under a total cap). Starting from the empty model fixes this and converges in under 2 s, but then stalls: at BRCG's own time (about 2 s) it ties BRCG (27 / 33 / 18), and only adding it to the choice of k beats BRCG clearly (38 / 37 / 3, post hoc; F13).
 3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
    - Random starts tie gradient starts on the 55 X2 circuits where the gradient start fits in the 150 s budget (1 / 52 / 2). On the other 10 it overruns the budget and still ends worse (X2, corrected after the audit). On the X1 configurations up to 10⁶ rows, 34 of 38 tie, although the gradient pipelines had their fit time on top of the same search budget. Random starts arrive 4–280 times sooner.
    - The lifted MDL start ties a random one (X7).
