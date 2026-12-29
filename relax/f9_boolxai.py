@@ -22,6 +22,8 @@ Parts:
         native (all operators, depth 3, no complexity cap) and gates (Or, And, AtLeast; depth 2, no cap),
         which contains every CL alpha-gate circuit (and allows negated items and any number of gates).
         Pairs with F8's alpha part (cl, k = 5, gate restarts and gate hybrid, same seeds and budget).
+        Plus the native language at 10x the budget (1,500 s, seeds 0-2): BoolXAI is Python and runs a few
+        hundred to a few thousand moves per second, so this separates its search from its speed. 299 jobs.
 
   python relax/f9_boolxai.py cv --index 0
   python relax/f9_boolxai.py opt --index 0
@@ -47,7 +49,8 @@ from f7_size import datasets, split_paths  # noqa: E402
 CP4IM = ["audi", "aust", "hecl", "hepa", "krkp", "lymp", "mush", "prtu", "soyb", "spli", "ttt", "vote", "zoo"]
 COMPLEXITY = (5, 8, 12, 20, 30, 50)
 REG = (1e-4, 1e-3, 1e-2)
-STARTS = 4  # annealing runs per fit (chosen by `pilot`)
+STARTS = 4  # annealing runs per fit: `pilot` showed no clear winner among 1, 4, 16; 4 gives ~500-iteration
+            # schedules at the 3 s inner budget, BoolXAI's default schedule length
 
 
 def accuracy(y_true, y_pred, sample_weight=None):
@@ -111,7 +114,9 @@ def cv_jobs():
 
 def opt_jobs():
     return [dict(dataset=d, path=os.path.join("data/cp4im", d + ".dat"), seed=s, lang=g)
-            for d in CP4IM for s in range(10) for g in ("native", "gates")]
+            for d in CP4IM for s in range(10) for g in ("native", "gates")] + \
+           [dict(dataset=d, path=os.path.join("data/cp4im", d + ".dat"), seed=s, lang="native", budget=1500.0)
+            for d in CP4IM for s in range(3)]
 
 
 def run_cv(j, a):
@@ -139,7 +144,7 @@ def run_cv(j, a):
 
 def run_opt(j, a):
     X, y = D.load_source(j["path"])
-    r = fit(X, y, a.opt_budget, j["seed"], None, 0.0, lang=j["lang"])
+    r = fit(X, y, j.get("budget", a.opt_budget), j["seed"], None, 0.0, lang=j["lang"])
     assert errors(r["rule"], X, y) == r["train_err"]
     return dict({k: v for k, v in j.items() if k != "path"}, n=int(len(y)), train_err=r["train_err"],
                 literals=r["literals"], complexity=r["complexity"], depth=r["depth"],

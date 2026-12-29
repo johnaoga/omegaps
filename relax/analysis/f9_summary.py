@@ -63,7 +63,7 @@ def main():
     # ------------------------------------------------------------------ opt
     O = pd.DataFrame(load(os.path.join(a.results, "opt")))
     if len(O):
-        rows = [dict(dataset=r.dataset, seed=r.seed, method="boolxai-" + r.lang, train_err=r.train_err,
+        rows = [dict(dataset=r.dataset, seed=r.seed, method="boolxai-" + r.lang + (f"-{r.budget:.0f}s" if getattr(r, "budget", 0) == getattr(r, "budget", 1) else ""), train_err=r.train_err,
                      literals=r.literals) for r in O.itertuples()]
         for part, keep in (("alpha", {"gate-kick": "gates (restarts)", "gate-hybrid": "gates (hybrid)"}),
                            ("real", {"hybrid": "itemsets (hybrid)"})):
@@ -76,9 +76,10 @@ def main():
                                          train_err=r["best_err"], literals=r.get("literals")))
         R = pd.DataFrame(rows)
         M = R.pivot_table(index="dataset", columns="method", values="train_err", aggfunc="median")
-        md += [f"## Training errors after 150 s, CL, 13 CP4IM sets ({len(O)} of 260 BoolXAI runs)", "",
+        md += [f"## Training errors after 150 s, CL, 13 CP4IM sets ({len(O)} of 299 BoolXAI runs)", "",
                "Median over 10 seeds. Ours: k = 5 (F8). BoolXAI: no complexity cap, regularization 0; "
-               "native = all operators, depth 3; gates = Or/And/AtLeast, depth 2 (contains every CL gate circuit).",
+               "native = all operators, depth 3; gates = Or/And/AtLeast, depth 2 (contains every CL gate circuit); "
+               "native-1500s = native at 10x the time, seeds 0-2.",
                "", M.to_markdown(), ""]
         for ours in [m for m in ("gates (hybrid)", "gates (restarts)", "itemsets (hybrid)") if m in M]:
             for b in [c for c in M if c.startswith("boolxai")]:
