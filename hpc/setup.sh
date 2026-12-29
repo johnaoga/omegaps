@@ -24,6 +24,8 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install numpy pandas scipy matplotlib
 pip install torch --index-url https://download.pytorch.org/whl/cpu
+# F9 baseline: BoolXAI; its pins (numpy 1.24, scikit-learn 1.2) predate Python 3.12, it runs without them
+pip install --no-deps boolxai==1.0.0
 
 # 4) Data: the 13 CP4IM sets, converted to omegaps .dat
 if [ ! -f data/cp4im/hepa.dat ]; then
