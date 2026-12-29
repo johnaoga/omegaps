@@ -16,6 +16,10 @@ by its 0-1 training errors, as our search is. Start: the empty and all single-it
   deterministic, one run each; 78 jobs. Compared with F10 (our search, BoolXAI) and with
   ours-kL: our itemset search (F5 portfolio) with k = L patterns under --max-total L, which is exactly
   BRCG's language (every DNF with at most L literals); 10 seeds x 150 s, 780 jobs (F10's itemsets have k = 5).
+  It fails for large k: from a random start, many short patterns cover every row (the all-positive plateau,
+  no single move changes the error), and under a full total cap the walk cannot specialise. So also
+  ours-kbest: the same 150 s split over k in {2, 3, 5, 8, 10} (k <= L), 30 s each, best training error kept,
+  so our search also chooses its number of terms; 10 seeds, 780 jobs.
 
   python relax/f12_brcg.py run --index 0
   python relax/f12_brcg.py summary --f10 results/f10
@@ -46,6 +50,37 @@ def jobs():
 
 def ours_jobs():
     return [dict(dataset=d, L=L, seed=s) for d in CP4IM for L in LIMITS for s in range(10)]
+
+
+KS = (2, 3, 5, 8, 10)
+
+
+def run_kbest(a):
+    from omegaps_relax import ls as LS
+
+    J = ours_jobs()
+    od = os.path.join(a.out, "kbest")
+    os.makedirs(od, exist_ok=True)
+    for i in a.index:
+        out = os.path.join(od, f"{i}.json")
+        if os.path.exists(out):
+            continue
+        j = J[i]
+        ks = [k for k in KS if k <= j["L"]]
+        per = []
+        for k in ks:
+            r = LS.run_ls(os.path.join(a.data_dir, j["dataset"] + ".dat"), "cl", k=k, soft=False, moves="full",
+                          start="random", budget=150.0 / len(ks) * a.budget_scale, seed=j["seed"],
+                          extra_args=("--max-total", str(j["L"]), "--hybrid"))
+            lits = sum(len(v) for v in r["model"]["items"])
+            assert lits <= j["L"]
+            per.append(dict(k=k, train_err=r["best_err"], literals=lits, total_s=r["total_s"]))
+        b = min(per, key=lambda q: (q["train_err"], q["literals"]))
+        res = dict(j, job=i, method="itemsets-kbest", train_err=b["train_err"], literals=b["literals"], best_k=b["k"],
+                   per_k=per, total_s=sum(q["total_s"] for q in per))
+        json.dump(res, open(out + ".tmp", "w"))
+        os.replace(out + ".tmp", out)
+        print(json.dumps({k: v for k, v in res.items() if k != "per_k"}), flush=True)
 
 
 def run_ours(a):
@@ -176,8 +211,9 @@ def summary(a):
     F = pd.DataFrame([json.loads(ln) for p in glob.glob(os.path.join(a.f10, "runs", "*.jsonl")) for ln in open(p)])
     os.makedirs(a.summary_dir, exist_ok=True)
     B.drop(columns=["terms"]).to_csv(os.path.join(a.summary_dir, "f12_runs.csv"), index=False)
-    O = pd.DataFrame([json.load(open(p)) for p in glob.glob(os.path.join(a.out, "ours", "*.json"))])
-    F = pd.concat([F, O[["dataset", "L", "seed", "method", "train_err", "literals"]]]) if len(O) else F
+    for sub in ("ours", "kbest"):
+        O = pd.DataFrame([json.load(open(p)) for p in glob.glob(os.path.join(a.out, sub, "*.json"))])
+        F = pd.concat([F, O[["dataset", "L", "seed", "method", "train_err", "literals"]]]) if len(O) else F
     M = F.pivot_table(index=["dataset", "L"], columns="method", values="train_err", aggfunc="median")
     md = ["# F12: Dash et al. (2018) column generation as a heuristic, under F10's literal limits", "",
           f"{len(B)} of {len(jobs())} runs. Training errors, 13 CP4IM sets, CL. BRCG: deterministic, one run; "
@@ -186,7 +222,7 @@ def summary(a):
         T = q.set_index(["dataset", "L"])[["train_err", "literals", "n_terms", "cg_iters", "stop"]]
         T = T.join(M, how="left")
         md += [f"## BRCG with {b:.0f} s", "", T.reset_index().to_markdown(index=False), ""]
-        for ours in ("itemsets-kL", "itemsets", "gates", "bx-native"):
+        for ours in ("itemsets-kbest", "itemsets", "itemsets-kL", "gates", "bx-native"):
             if ours not in T:
                 continue
             s = T[["train_err", ours]].dropna()
@@ -203,7 +239,7 @@ def summary(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("part", choices=["run", "ours", "summary", "list"])
+    ap.add_argument("part", choices=["run", "ours", "kbest", "summary", "list"])
     ap.add_argument("--index", type=int, nargs="*", default=[])
     ap.add_argument("--data-dir", default="data/cp4im")
     ap.add_argument("--out", default="results/f12")
@@ -217,6 +253,8 @@ def main():
         run(a)
     elif a.part == "ours":
         run_ours(a)
+    elif a.part == "kbest":
+        run_kbest(a)
     else:
         summary(a)
 
