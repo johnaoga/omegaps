@@ -13,7 +13,12 @@ better than the 150 s random start in all 12 cases (spli L = 50: 192 against 692
   time is 2.2 s), 20 s (the pilot) and 150 s, and at BRCG's own time in each (dataset, L) cell.
   Compared with F12 (BRCG; ours at k = L from random; ours with the best k in {2, 3, 5, 8, 10}) and F10.
 
+  kbest6 (the draft's TODO): k = L from the empty start as one more setting beside k in {2, 3, 5, 8, 10}
+  (random starts, the F5 portfolio, as F12's kbest); the budget split equally over the settings, the best
+  training error kept. Budgets 150 s, 2 s, and BRCG's own time in each cell (as F14). 780 jobs.
+
   python relax/f13_empty.py run --index 0
+  python relax/f13_empty.py kbest6 --index 0
   python relax/f13_empty.py summary --f10 results/f10 --f12 results/f12
 """
 from __future__ import annotations
@@ -87,6 +92,55 @@ def run(a):
                 with open(out, "a") as f:
                     f.write(json.dumps(res) + "\n")
                 print(json.dumps({k: v for k, v in res.items() if k != "trace"}), flush=True)
+
+
+KS = (2, 3, 5, 8, 10)
+
+
+def run_kbest6(a):
+    import math
+
+    from omegaps_relax import ls as LS
+
+    J = jobs()
+    T = {}
+    for p in glob.glob(os.path.join(a.f12, "runs", "*.json")):
+        r = json.load(open(p))
+        T[(r["dataset"], r["L"])] = r["total_s"]
+    od = os.path.join(a.out, "kbest6")
+    os.makedirs(od, exist_ok=True)
+    for i in a.index:
+        out = os.path.join(od, f"{i}.jsonl")
+        done = {json.loads(l)["budget_kind"] for l in open(out)} if os.path.exists(out) else set()
+        j = J[i]
+        L = j["L"]
+        data = os.path.join(a.data_dir, j["dataset"] + ".dat")
+        m = n_items(data)
+        settings = [(k, "random") for k in KS if k <= L] + [(L, "empty")]
+        for kind, b in (("150s", 150.0), ("2s", 2.0), ("brcg", math.ceil(T[(j["dataset"], L)] * 10) / 10)):
+            if kind in done:
+                continue
+            per = []
+            with tempfile.TemporaryDirectory(prefix="f13k_") as td:
+                empty = os.path.join(td, "empty.json")
+                json.dump({"A": [[0] * m for _ in range(L)], "S": [0] * L}, open(empty, "w"))
+                for k, st in settings:
+                    o = os.path.join(td, "out.json")
+                    cmd = [LS.BIN, "--data", data, "--task", "cl", "--k", str(k), "--max-total", str(L), "--moves", "full",
+                           "--start", empty if st == "empty" else "random",
+                           "--budget", str(b * a.budget_scale / len(settings)), "--seed", str(j["seed"]), "--out", o]
+                    cmd += [] if st == "empty" else ["--hybrid"]
+                    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, timeout=b * a.budget_scale + 120)
+                    r = json.load(open(o))
+                    lits = sum(len(v) for v in r["model"]["items"])
+                    assert lits <= L
+                    per.append(dict(k=k, start=st, train_err=r["best_err"], literals=lits))
+            bst = min(per, key=lambda q: (q["train_err"], q["literals"]))
+            res = dict(j, job=i, method="itemsets-kbest6", budget_kind=kind, budget=b, train_err=bst["train_err"],
+                       literals=bst["literals"], best_k=bst["k"], best_start=bst["start"], per=per)
+            with open(out, "a") as f:
+                f.write(json.dumps(res) + "\n")
+            print(json.dumps({k: v for k, v in res.items() if k != "per"}), flush=True)
 
 
 def _sign(w, l_):
@@ -163,7 +217,7 @@ def summary(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("part", choices=["run", "summary", "list"])
+    ap.add_argument("part", choices=["run", "kbest6", "summary", "list"])
     ap.add_argument("--index", type=int, nargs="*", default=[])
     ap.add_argument("--data-dir", default="data/cp4im")
     ap.add_argument("--out", default="results/f13")
@@ -176,6 +230,8 @@ def main():
         print(len(jobs()))
     elif a.part == "run":
         run(a)
+    elif a.part == "kbest6":
+        run_kbest6(a)
     else:
         summary(a)
 
