@@ -5,7 +5,9 @@ Local-MIP is a local-search MIP solver (https://github.com/shaowei-cai-group/Loc
 MIT licence; the CP 2024 results used 1.0). It runs on the exact models Gurobi solved in X3: run_grb.py
 --write-mps wrote each model and its greedy warm start (Gurobi .mst) through the license queue. Arms:
   cold   : Local-MIP from its default start, 150 s, one core, seeds 1-5   (our search's X2 budget)
-  warm   : from the greedy model (as Gurobi in X3), 150 s, one core, seeds 1-5
+  warm   : from the greedy model (as Gurobi in X3), 150 s, one core, seeds 1-5. Local-MIP needs every
+           variable: the start is the greedy model completed by Gurobi (its first incumbent from the .mst,
+           whose objective is checked to be the greedy error), written as .sol
   warm20 : from the greedy model, 1,200 s (Gurobi's X3 time limit, but one core), seed 1
 Every solution Local-MIP writes is mapped back to a model by variable name and its training errors are
 recomputed with tasks.discrete_loss; the summary reports that error, not Local-MIP's objective.
@@ -80,7 +82,9 @@ def run(a):
             sol = os.path.join(tmp, "best.sol")
             cmd = [a.bin, "-i", mps, "-t", str(j["budget"] * a.budget_scale), "-S", str(j["seed"]), "-s", sol, "-l", "1"]
             if j["arm"].startswith("warm"):
-                cmd += ["-k", os.path.join(a.mps, j["tag"] + ".mst")]
+                # the greedy model completed by Gurobi (all variables); the bare .mst only if that is missing
+                full = os.path.join(a.mps, j["tag"] + ".sol")
+                cmd += ["-k", full if os.path.exists(full) else os.path.join(a.mps, j["tag"] + ".mst")]
             t0 = time.time()
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=j["budget"] * a.budget_scale + 600)
             wall = time.time() - t0
