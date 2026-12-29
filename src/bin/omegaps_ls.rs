@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 
 use omegaps::data::loader::load_dat;
 use omegaps::solvers::local_search::{
-    errors_on, prototype_model, random_model, run, BitData, LsConfig, Model, Moves, Rng, Spec,
-    State, Task,
+    errors_on, prototype_model, random_model, run, run_gate_space, BitData, LsConfig, Model, Moves,
+    Rng, Spec, State, Task,
 };
 
 #[derive(Parser)]
@@ -100,6 +100,12 @@ struct Args {
     /// portfolio noise: "rotate" (4 fixed settings, no tuning) or "fixed" (pg1, pg2, ps)
     #[arg(long, default_value = "rotate")]
     hybrid_noise: String,
+    /// F8: example-driven walk for alpha-gates (with --soft and --hybrid or --moves rk)
+    #[arg(long)]
+    gate_walk: bool,
+    /// F8: search an itemset circuit over m-of-n gates, then tighten to ANDs (without --soft)
+    #[arg(long, conflicts_with = "soft")]
+    gate_space: bool,
     /// also report the errors of the best model on this data (same format)
     #[arg(long)]
     test_data: Vec<PathBuf>,
@@ -282,8 +288,14 @@ fn main() -> Result<()> {
         rk_polish_every: a.rk_polish_every,
         hybrid: a.hybrid,
         hybrid_rotate: a.hybrid_noise != "fixed",
+        gate_walk: a.gate_walk,
+        gate_space: a.gate_space,
     };
-    let r = run(&mut st, &cfg);
+    let r = if a.gate_space {
+        run_gate_space(&d, &sp, st.mo.clone(), &cfg)
+    } else {
+        run(&mut st, &cfg)
+    };
     if let Some(t) = r.best.items.iter().position(|v| v.len() > sp.max_items) {
         anyhow::bail!(
             "internal error: pattern {t} of the best model exceeds --max-items {}",

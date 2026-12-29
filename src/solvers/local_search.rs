@@ -24,8 +24,13 @@
 //!           target-driven moves from a random misclassified row with noise pg1, pg2, ps.
 //! The first three are run as descent + iterated local search (perturb one pattern, descend,
 //! accept if no worse); `rk` runs its own random walk and keeps the best model seen.
+//! The submodule `gates` (F8) extends the walk to alpha-gates and searches itemset circuits
+//! in the larger space of gates.
 
 use std::time::Instant;
+
+mod gates;
+pub use gates::run_gate_space;
 
 pub type Word = u64;
 
@@ -1202,6 +1207,10 @@ pub struct LsConfig {
     pub hybrid: bool,
     /// portfolio noise: rotate through 4 fixed settings (no tuning) or use (pg1, pg2, ps)
     pub hybrid_rotate: bool,
+    /// F8: the example-driven walk on alpha-gates (`moves = rk` or `hybrid` with `soft`)
+    pub gate_walk: bool,
+    /// F8: search an itemset circuit over gates, then tighten (see `run_gate_space`)
+    pub gate_space: bool,
 }
 
 pub struct LsResult {
@@ -1238,8 +1247,8 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     let mut iters = 0u64;
     if cfg.moves == Moves::Rk {
         assert!(
-            !st.sp.soft,
-            "rk moves are defined for itemset patterns only"
+            !st.sp.soft || cfg.gate_walk,
+            "rk moves are defined for itemset patterns only (alpha-gates: --gate-walk)"
         );
         if st.sp.task != Task::Cl {
             st.refit_labels();
@@ -1251,7 +1260,11 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
         let first_obj = st.obj;
         while Instant::now() < deadline && !hit(best.1) && st.err > 0 {
             iters += 1;
-            st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps);
+            if st.sp.soft {
+                st.gate_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps);
+            } else {
+                st.rk_step(&mut rng, cfg.pg1, cfg.pg2, cfg.ps);
+            }
             if cfg.rk_polish_every > 0 && iters % cfg.rk_polish_every == 0 {
                 st.descend(Moves::Full, &mut rng, Some(deadline));
             }
@@ -1288,7 +1301,7 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
     // adaptive kick choice (rk_mix < 0): credit = (successes + 1) / (tries + 2) per kick type,
     // where a success is a kick whose descent ends strictly below the current objective
     let mut credit = [(0u64, 0u64); 2]; // [rk, re-draw] (successes, tries)
-    if !cfg.descent_only && !st.sp.soft && cfg.hybrid {
+    if !cfg.descent_only && (!st.sp.soft || cfg.gate_walk) && cfg.hybrid {
         let noises = [
             (0.25, 0.05, 0.05),
             (0.1, 0.1, 0.05),
@@ -1327,7 +1340,12 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
                 && !hit(wb.1)
             {
                 iters += 1;
-                if !st.rk_step(&mut rng, a, b, c) {
+                let moved = if st.sp.soft {
+                    st.gate_step(&mut rng, a, b, c)
+                } else {
+                    st.rk_step(&mut rng, a, b, c)
+                };
+                if !moved {
                     break;
                 }
                 if st.obj < wb.1 - EPS {
@@ -1654,6 +1672,8 @@ mod tests {
                                 rk_polish_every: 0,
                                 hybrid: seed % 4 == 1,
                                 hybrid_rotate: seed % 8 == 1,
+                                gate_walk: false,
+                                gate_space: false,
                             };
                             let r = run(&mut st, &cfg);
                             assert_eq!(r.best_err, scalar_errors(&d, &sp, &r.best));
