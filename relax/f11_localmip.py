@@ -122,12 +122,23 @@ def summary(a):
     ls = pd.read_csv(a.ls) if a.ls and os.path.exists(a.ls) else None
     if ls is not None:
         T_ = T_.join(ls.set_index("tag")[["ls_150"]], how="left")
+    g150 = {os.path.basename(p)[:-5]: json.load(open(p)) for p in glob.glob(os.path.join(a.grb150, "*.json"))}
+    if g150:  # Gurobi from greedy at our budget: 150 s, one thread (model building not counted)
+        T_ = T_.join(pd.DataFrame({"grb_150": {t: r.get("obj") for t, r in g150.items()},
+                                   "grb_150_check": {t: r.get("check_ok") for t, r in g150.items()}}), how="left")
+    if "grb_150" in T_:
+        for ref in ("ls_150", "grb_w"):
+            s = T_[["grb_150", ref]].dropna()
+            w, t, l_ = int((s.grb_150 < s[ref]).sum()), int((s.grb_150 == s[ref]).sum()), int((s.grb_150 > s[ref]).sum())
+            md.append(f"- Gurobi from greedy, 150 s x 1 thread, against {ref}: {w} better, {t} equal, {l_} worse of "
+                      f"{len(s)}; every solution re-checked: {bool(T_.grb_150_check.dropna().all())}.")
+        md.append("")
     md += ["Median training errors (Local-MIP: over its seeds; runs without a feasible solution left out). "
            "greedy and grb_w (Gurobi from greedy, 20 min, 16 threads) from X3; ls_150: our search, "
            "median of the X2-budget runs (150 s, one core).", "", T_.reset_index().to_markdown(index=False), "",
            "Share of runs with a feasible solution:", "", nf.round(2).reset_index().to_markdown(index=False), ""]
     for arm in [c for c in ("cold", "warm", "warm20") if c in G]:
-        for ref in [c for c in ("ls_150", "grb_w", "greedy") if c in T_]:
+        for ref in [c for c in ("ls_150", "grb_w", "grb_150", "greedy") if c in T_]:
             s = T_[[arm, ref]].dropna()
             w, t, l_ = int((s[arm] < s[ref]).sum()), int((s[arm] == s[ref]).sum()), int((s[arm] > s[ref]).sum())
             p = binomtest(w, w + l_).pvalue if w + l_ else 1.0
@@ -147,6 +158,7 @@ def main():
     ap.add_argument("--out", default="results/f11")
     ap.add_argument("--x3", default="reports/summary/x3_runs.csv")
     ap.add_argument("--ls", default="reports/summary/f11_ls150.csv", help="tag, ls_150 (our 150 s median)")
+    ap.add_argument("--grb150", default="results/x3/grb150", help="Gurobi from greedy, 150 s, 1 thread")
     ap.add_argument("--summary-dir", default="reports/summary")
     ap.add_argument("--budget-scale", type=float, default=1.0, help="testing only")
     a = ap.parse_args()

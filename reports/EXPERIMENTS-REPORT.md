@@ -49,6 +49,9 @@ All runs are finished, including the Gurobi queue (two workers; the WLS academic
   - DR-Net and RL-Net (authors' code);
   - pydl8.5 0.1.8.
 - **CV**: 10-fold, using the same omegaps folds for every method.
+- **Budgets** (decided 29 Dec 2026). The MIP comparisons (E2, X3) give Gurobi 20 min on 16 threads and our search one core for 150 s. This favours the solver, so "the search still wins" is the conservative reading, and we keep it. Two equal-budget controls (F11) show what the budget buys:
+  - Gurobi from the same greedy start at 150 s on one thread reaches our search's result on 20 of 65 circuits, against 35 with 20 min × 16 threads, and never beats it.
+  - Local-MIP (CP 2024) at 150 s on one core reaches it on 16, and also never beats it.
 
 ---
 
@@ -786,6 +789,9 @@ These experiments answer the memorandum of changes (`ijcaidefi/`, Dec 2026). Eve
 | F7 | Gates against itemsets at equal size, tuned k / λ (memo 3) | 37 datasets: rule circuits (4 families × 10 folds, one grid, inner CV; 1,480 jobs) and DL8.5 trees under shared literal limits L ∈ {7, 15, 31} (370 jobs); 18 numeric X6 sets rerun with train-only binning (audit) | Done | Trees: m-of-n tests tie items under every limit (Δ +0.3 to +1.2, medians 0, P(ROPE) ≥ 0.99). Tuned rules: RL gates no significant gain (+1.4, p = 0.07, median +0.2); CL gates +2.2 (p = 0.012) but median +0.1, over twice the literals, driven by threshold concepts (monks2 +28, balance +15). Gates may claim representation, not accuracy |
 | F8 | Search in the space of m-of-n gates: RK's walk extended to α-gates, and DNF search over gates then tightening (`f8_gates.patch`) | 240 planted-gate instances, 26 α circuits × 10 seeds, the 240 F2 DNFs, 39 CP4IM itemset circuits × 10 seeds (1,130 jobs) | Done | Negative on both. The gate walk loses to gate restarts on planted gates (107 against 118 of 240 at the planted error; per instance 34 / 99 / 107) and ties on α circuits (3 / 21 / 2). Gate space never beats the hybrid on planted DNFs (166 and 192 against 229 of 240) and ties it on real circuits (1 / 37 / 1) |
 | F9 | BoolXAI (Rosenberg et al. 2023) as a baseline | F7 protocol on 37 datasets (370 jobs, tuned complexity and penalty); training error after 150 s and 1,500 s on 13 CP4IM sets (299 runs) | Done | Accuracy: tuned CL gates +2.6 (22 / 3 / 12, p = 0.009), RL gates +2.9 (p = 0.024); itemset circuits tie it (+0.4, +1.5, p ≥ 0.37), at 3× its literals (4.6). Search: our 5-gate circuits reach lower training error on 12 of 13 sets (tie zoo) and still 11 of 13 against BoolXAI at 10× the time (spli 61 against 330, krkp 23 against 180). Under F7's literal limits 7 / 15 / 31 (370 more jobs) BoolXAI ties every tree family (m-of-n trees +1.7 at L = 31, p_Holm 0.21) |
+| F10 | BoolXAI against our search under the same total-literal limit (new `--max-total` in the Rust search) | 13 CP4IM × L ∈ {5, 10, 15, 20, 30, 50} × 10 seeds, 150 s each: our CL gates and itemsets (k = 5), BoolXAI native and Or/And/AtLeast (780 jobs) | Done | From 10 literals up, our gate circuits reach lower training error on 11–12 of 13 sets at every limit, never worse (p ≤ 0.001; per run 605 / 98 / 77 against native). At 5 literals BoolXAI ties our gates and beats our itemset DNF (11 of 13): negated literals and its operators buy more per literal. BoolXAI never uses more than 5–9 literals |
+| F11 | Local-MIP (Lin et al., CP 2024) on the 65 X3 MIPs; Gurobi at our budget | 65 MIPs (written by Gurobi, with the completed greedy start) × cold / warm 150 s (5 seeds) / warm 1,200 s, one core (715 runs); Gurobi from greedy, 150 s, 1 thread (65) | Done | Local-MIP never beats our 150 s search on any circuit; it reaches it on 12 (cold), 16 (warm) and 20 (warm, 20 min) of 65. Gurobi at our budget: also never better, reaches it on 20 (35 with 20 min × 16 threads). At equal budget the two MIP solvers tie (12 / 31 / 22) |
+| F12 | Dash et al. (2018) column generation as a heuristic under F10's limits | 13 CP4IM × 6 limits: Hamming-loss LP master with the literal bound, AIX360 beam-search pricing, exact final IP (HiGHS), 150 s (78 runs); our itemset search choosing k ∈ {2, 3, 5, 8, 10} in the same 150 s, 10 seeds (780) | Done | Ours better in 35 of 78 (dataset, limit) cells, equal in 38, worse in 5 (spli at L ≥ 20, where 10 terms are too few; vote and soyb once each). Our gate circuits: 50 / 25 / 3. With k fixed at 5, itemsets lose 19 / 24 / 35 (too few terms at large L); with k = L our CL search fails (all-positive plateau) |
 | Audit | External reproducibility audit (28 Dec 2026) | 11 major + 6 engineering findings | Done: fixes, recomputations and reruns (A3: X6, F7, F4 thresholds on the 18 numeric X6 sets with train-only binning; A9: X7 on common candidates) | Core maths and evaluators confirmed; no conclusion changes. X2's gradient-start loss was a budget overrun (strict 150 s: 1 / 52 / 2 on 55 circuits). E5 / E6 accuracies −0.1 point. Train-only binning moves X6 / F7 / F4 by ≤ 0.3 points (gradient-itemset trees lose significance). X7's margin is mostly search, not language. See "Audit of 28 December 2026" |
 
 ### X1 — gradient against local search at scale (equal CPU time)
@@ -1173,7 +1179,7 @@ The claim that can be made is "gates are significantly more accurate at a fixed 
 
 **Finding.** A pattern LP gives the first non-trivial lower bounds for k-term DNF under 0-1 loss on these data: at K = 3 and K = 5, on 8 of 13 sets at K = 5, above Gurobi's global bounds on 7 of them, and proving vote optimal at K = 3. It does not close the gap, it weakens quickly as K grows, and it stalls on the larger item sets. It is enough to back "why MIP bounds fail here" with a constructive alternative, but not to certify local-search solutions in general.
 
-## Follow-up experiments F1–F9 (second and third memos, then F8 and F9)
+## Follow-up experiments F1–F12 (second and third memos, then F8–F12)
 
 The second memo (`ijcaidefi-fu.zip`, 27 Dec 2026) corrected five conclusions (applied above in X2, X4 and X5) and asked for four follow-ups. Their tables are in `summary/F1.md` … `summary/F4.md`.
 
@@ -1539,6 +1545,105 @@ The defensible claim is about representation. A single gate expresses threshold 
 - *Under shared literal limits, a tie.* With 7, 15 or 31 literals, BoolXAI ties our DL8.5 trees over items, itemsets or m-of-n tests: no significant difference either way. At L = 31 the m-of-n trees lead by 1.7 points (p = 0.07, Holm 0.21). That lead comes from concepts BoolXAI's search does not find (monks2, spli, ttt, balance), not from more literals per se.
 - *What the paper can claim.* A better search over the same kind of language, and the multi-task circuits. It cannot claim higher accuracy per literal: at equal limits BoolXAI's formulas, with fewer literals still, are as accurate as our trees.
 
+### F10 — BoolXAI against our search under the same total-literal limit
+
+**Question.** F9 compared training errors with no size limit, where our circuits used many more literals. Under the same total limit on literals, from 5 to 50, does our search still fit the data better than BoolXAI?
+
+**Setup** (`relax/f10_literals.py`, `summary/F10.md`).
+- *The limit in our search.* `omegaps-ls --max-total L` caps the items of all patterns together.
+  - Each pattern may hold at most min(max-items, L − the other patterns' items). Every move that adds items respects this: add moves, the walk's specialising moves, gate kicks, random and prototype patterns, random models. Patterns may be empty under it.
+  - The cap counts every pattern, including CL patterns switched off, so it is never looser than BoolXAI's (literals in its formula).
+  - Without the cap, every random draw is unchanged: descents are identical to the previous binary on 8 configurations.
+  - A test runs every search variant under caps 0–20: no model is over the cap, and every reported error is true. 174 tests pass.
+- *BoolXAI.* F9's literal cap, native language (depth 3) and the Or/And/AtLeast language (depth 2), regularization 0.
+- *Data and budget.* 13 CP4IM sets, CL, full data, L ∈ {5, 10, 15, 20, 30, 50}, 10 seeds, 150 s per method on one core.
+  - Ours: k = 5, gates with gate restarts, itemsets with the F5 portfolio.
+
+**Results** (training errors; per limit, median over seeds, then over the 13 sets: better / equal / worse for ours).
+
+| L | gates vs BoolXAI native | itemsets vs BoolXAI native | median errors: gates / itemsets / BoolXAI native | median literals used: gates / itemsets / BoolXAI native |
+| --- | --- | --- | --- | --- |
+| 5 | 4 / 2 / 7 (p = 0.55) | 1 / 1 / 11 (p = 0.006) | 43 / 58 / 41 | 5 / 5 / 5 |
+| 10 | 11 / 2 / 0 (p = 0.001) | 6 / 2 / 5 | 18 / 27 / 34.5 | 10 / 10 / 9 |
+| 15 | 12 / 1 / 0 | 11 / 1 / 1 | 13 / 16 / 35 | 15 / 15 / 8 |
+| 20 | 12 / 1 / 0 | 11 / 1 / 1 | 10 / 16 / 33.5 | 20 / 18 / 8.5 |
+| 30 | 12 / 1 / 0 | 11 / 1 / 1 | 8 / 16 / 33 | 30 / 20 / 9 |
+| 50 | 12 / 1 / 0 (p = 0.0005) | 12 / 1 / 0 | 2.5 / 16 / 34.5 | 50 / 21 / 9 |
+
+- *At 5 literals BoolXAI holds its own.* Its native language ties our gates and beats our itemset DNF on 11 of 13 sets (hecl 40.5 against 43 and 53, lymp 12.5 against 16 and 19, mush 89 against 112 and 116). Negated literals and its extra operators buy more per literal.
+- *From 10 literals up, our gates win everywhere.* Examples at L = 10: mush 0 against 94, spli 340 against 486.5, ttt 154 against 199.5.
+  - Pooled over all runs, ours is better in 605 runs, equal in 98 and worse in 77 against native (Wilcoxon p = 1.7·10⁻⁹¹), and 657 / 103 / 20 against BoolXAI's gate language.
+- *BoolXAI does not use a larger limit.* It stays at 5–9 literals even when 50 are allowed: its annealing does not grow formulas that pay.
+- *k = 5 caps our itemsets.* They saturate at about 20 literals (16 median errors from L = 20 on). F12 lets the number of terms vary.
+
+**Finding.** At equal size our search fits the data better than BoolXAI as soon as 10 or more literals are allowed. At 5 literals BoolXAI's richer per-literal language ties or wins. Together with F9 (equal accuracy under literal limits), the claim is about search, not about accuracy per literal.
+
+### F11 — Local-MIP (CP 2024) on the 65 circuits, and Gurobi at our budget
+
+**Question.** Is the MIP comparison (E2, X3) fair to MIP-based search?
+- *A local-search MIP solver.* Does Local-MIP (Lin et al., CP 2024), run on the exact MIPs of X3, close the gap to our search?
+- *The budgets.* What does Gurobi's larger budget (20 min × 16 threads against our 150 s × 1 core) buy?
+
+**Setup** (`relax/f11_localmip.py`, `summary/F11.md`).
+- *Local-MIP.* Version 2.0.10 (MIT licence; the CP 2024 paper used 1.0), built with GCC 13, statically linked.
+- *The models.* `run_grb.py --write-mps` builds each X3 model through the Gurobi queue and writes it as `.mps`.
+  - The greedy warm start is written too. Local-MIP does not complete a partial start: from the bare `.mst` its warm runs ended worse than the greedy start (audi RL 3 → 53). So Gurobi completes the start (its first incumbent, solution limit 1) and writes every variable. All 65 completed starts have exactly the greedy error.
+- *Arms.* cold (Local-MIP's default start), 150 s, seeds 1–5; warm (from greedy), 150 s, seeds 1–5; warm, 1,200 s (Gurobi's X3 limit, one core), seed 1. One core each, 715 runs.
+  - Every solution is mapped back to a model by variable name and its training errors recomputed: all 715 equal Local-MIP's objective.
+- *Gurobi at our budget.* From the same greedy start, 150 s, one thread, through the queue (65 runs); every solution re-checked.
+- *References.* Our search at the X2 budget, median over 10 seeds at 150 s on one core: F5's portfolio for itemset circuits, F1's gate restarts for α circuits. X3's Gurobi from greedy, 20 min × 16 threads.
+
+**Results** (median training errors over seeds; 65 circuits).
+
+| solver, budget | reaches our 150 s search | better than it | improves greedy |
+| --- | --- | --- | --- |
+| Local-MIP cold, 150 s × 1 | 12 | 0 | 35 (24 worse than greedy) |
+| Local-MIP from greedy, 150 s × 1 | 16 | 0 | 42 |
+| Local-MIP from greedy, 1,200 s × 1 | 20 | 0 | 50 |
+| Gurobi from greedy, 150 s × 1 thread | 20 | 0 | — |
+| Gurobi from greedy, 1,200 s × 16 threads (X3) | 35 | 1 (soyb CL-α, 5 = F1) | 52 |
+
+- *Local-MIP and Gurobi tie at equal budget.* Local-MIP from greedy is better on 12 circuits, equal on 31 and worse on 22 (p = 0.12). With 20 min on one core, it is better on 25, equal on 25 and worse on 15 against Gurobi at 150 s.
+- *Large and α circuits stay at or near the greedy start for both.* spli RL-α 574 for all four warm-started MIP runs against 47.5 for our search; krkp CL 180 (Gurobi 20 min × 16: 127) against 71; mush CL 120 against 0; ttt RL-α 226 (Local-MIP, 20 min) and 210 (Gurobi, 150 s) against 53; aust CL-α 61 and 64 against 10.5.
+- *Cold Local-MIP* starts from all zeros and often stays at a trivial model on the large sets (spli 1,652–1,655, mush CL 4,208).
+- *The budget matters for Gurobi.* At our budget it reaches our result on 20 circuits; with 20 min × 16 threads, on 35. It is worse than its own 20 min result on 38 of 65.
+
+**Finding.** Neither a local-search MIP solver nor Gurobi at equal budget beats our search on any circuit. The larger Gurobi budget used in X3 lifts it from 20 to 35 circuits at our result. That is why we keep it: the comparison stays conservative, and the text states it (see "Budgets" in the common setup).
+
+### F12 — Dash et al. (2018) column generation as a heuristic
+
+**Question.** X9 used column generation for a lower bound. As a learner, how good are the DNFs of Boolean rules via column generation (BRCG; Dash, Günlük & Wei, NeurIPS 2018) against our search, under the same total-literal limits as F10?
+
+**Setup** (`relax/f12_brcg.py`, `summary/F12.md`).
+- *BRCG as in the paper.*
+  - Master: the Hamming-loss LP min Σ_P ξ_i + Σ_Z Σ_k a_ik w_k, s.t. ξ_i + Σ_k a_ik w_k ≥ 1 (i ∈ P). The paper's hard complexity bound is written as Σ_k deg_k w_k ≤ L, F10's limit.
+  - Pricing: AIX360's beam search, the authors' scalable pricing, vendored unchanged (Apache 2.0). The dual of the literal bound is the cost per literal.
+  - Final step: the restricted master solved as an integer program over the generated columns (HiGHS via scipy.milp instead of CPLEX).
+  - Scored by the 0-1 training errors of the learned DNF. 150 s on one core, deterministic.
+  - Column generation converged in all 78 runs; 77 integer programs were solved to optimality and 1 hit the time limit.
+- *Ours, choosing the number of terms as BRCG does.* The itemset search (F5 portfolio) under `--max-total L`, with the 150 s split over k ∈ {2, 3, 5, 8, 10} (k ≤ L, 30 s each); the best training error is kept. 10 seeds, 780 runs.
+  - k = L, the literal match of BRCG's language, fails. From a random start, many short patterns cover every row, and no single move changes the error (the all-positive plateau). Under a full total cap the walk cannot specialise. The k = L runs (780) lose to BRCG in 73 of 78 cells and reach the trivial error at L = 50 on several sets (krkp 1,527, mush 3,916), as does plain descent at k = 50 without a cap. Without a cap, the portfolio escapes it (krkp 2 at k = 50).
+  - A cost of 0.01 per item does not help for k ≥ 20: the search then empties every pattern. This is a limit of our CL search from random starts at large k, not of the cap.
+
+**Results** (training errors; ours: median over 10 seeds).
+
+| L | 5 | 10 | 15 | 20 | 30 | 50 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ours (best k) vs BRCG: better / equal / worse | 5 / 8 / 0 | 5 / 7 / 1 | 5 / 8 / 0 | 8 / 4 / 1 | 7 / 5 / 1 | 5 / 6 / 2 |
+| krkp: BRCG / ours | 181 / 181 | 168 / 159 | 150 / 84 | 147 / 71 | 136 / 31 | 160 / 3 |
+| spli: BRCG / ours | 492 / 492 | 429 / 429 | 375 / 375 | 341 / 358 | 277 / 358 | 180 / 358 |
+| aust: BRCG / ours | 73 / 71 | 69 / 60 | 63 / 53 | 59 / 47 | 54 / 36 | 43 / 24 |
+
+- Over the 78 (dataset, limit) cells, ours is better in 35, equal in 38 and worse in 5 (sign test p = 1·10⁻⁶).
+  - The losses: spli at L = 20, 30 and 50, where our 10 terms are too few (BRCG: median 36 literals at L = 50, in many short clauses), soyb at L = 10 (26 against 23), and vote at L = 50 (2 against 0).
+  - BRCG can also get worse as L grows (krkp 136 at L = 30, 160 at L = 50): the Hamming-loss master is not the 0-1 loss.
+- Our gate circuits (F10, k = 5): better in 50 cells, equal in 25, worse in 3. With k fixed at 5, our itemsets lose more often than they win (19 / 24 / 35): five terms are too few at large L (ttt: BRCG 0 at L = 30, ours 92).
+- BoolXAI native (F10) against BRCG: better in 12 cells, equal in 11, worse in 55.
+
+**Finding.** As a heuristic for small DNFs, column generation is a strong baseline: it beats BoolXAI and our k = 5 itemsets.
+- *Our search with a free number of terms wins or ties in 73 of 78 cells.* It loses only where more than 10 terms are needed.
+- *A weakness found on the way.* Our CL search from random starts fails at large k: 20 or more patterns under a total cap, or 50 patterns without the portfolio. A start that switches most patterns off would be the fix to try.
+
 ## Audit of 28 December 2026: what changed
 
 An external reproducibility audit (`OmegaPS_experiments_audit.zip`, at commit cdeb5b7) re-ran the correctness checks and re-analysed the committed CSVs.
@@ -1571,7 +1676,7 @@ Below, each finding with what was done and what it changes.
 
 ## Conclusions
 
-*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8 and F9 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
+*Rewritten on 28 Dec 2026 after X1–X9 and F1–F7; F8–F12 added on 29 Dec. The earlier version credited the gradient with the best start, with scale and with the most promising hybrids; X1, X2, F1, F2, F4 and F6 contradict this.*
 
 1. **The theory holds numerically** (E0, E1, X7, X8).
    - The exact relaxation is exact, and T1 rounding never raises the relaxed loss: this held in all 400 X8 / F4 gradient runs and in X7's lifted chain.
@@ -1585,14 +1690,16 @@ Below, each finding with what was done and what it changes.
      - planted DNFs: 227 of 240, against the walk's 229 and descent's 145;
      - X1's large configurations: 3 / 30 / 5 (losses ≤ 0.1 %), and it escapes the poker trap.
    - Gate restarts make m-of-n gates learnable: 349 of 450 planted gates, against the gradient's 237 (F1). Neither the walk extended to gates nor a search over gates for DNFs improves on them (F8).
-   - Against BoolXAI, the closest prior local search with m-of-n gates, our search reaches lower training error on 12 of 13 sets, and on 11 of 13 when BoolXAI gets 10× the time (F9).
+   - Against BoolXAI, the closest prior local search with m-of-n gates, our search reaches lower training error on 12 of 13 sets, and on 11 of 13 when BoolXAI gets 10× the time (F9). Under the same total-literal limit it wins at every limit from 10 to 50 literals; at 5, BoolXAI ties or wins (F10).
+   - Against Dash et al.'s column generation under the same literal limits, our itemset search (choosing k ≤ 10) wins or ties in 73 of 78 cells, losing where more than 10 terms are needed (F12). Our CL search from random starts fails at large k (≥ 20 patterns under a total cap).
 3. **Exact relaxations do not improve the final model** (E13, X1, X2, X7, F4, F6). This is a controlled negative result.
    - Random starts tie gradient starts on the 55 X2 circuits where the gradient start fits in the 150 s budget (1 / 52 / 2). On the other 10 it overruns the budget and still ends worse (X2, corrected after the audit). On the X1 configurations up to 10⁶ rows, 34 of 38 tie, although the gradient pipelines had their fit time on top of the same search budget. Random starts arrive 4–280 times sooner.
    - The lifted MDL start ties a random one (X7).
    - The gradient variants' 0.4–0.6 point lead in X8 was extra time (F4).
    - The gradient's best case is a hard planted DNF fitted with 2k terms and pruned to k (F6). It is better than descent alone (111 against 0 of 120 reach the planted error), but the portfolio reaches it on all 120, at equal time and several times sooner (9 wins, 111 ties, no loss).
 4. **MIP solvers stall even from a fair start; a pattern LP gives the only real bounds** (E2, E3, X3, X9).
-   - Warm-started from greedy, Gurobi matches the local-search optimum on 35 of 65 circuits (22 proved), but not on the large or α circuits (spli RL-α 574 against 38).
+   - Warm-started from greedy, Gurobi matches the local-search optimum on 35 of 65 circuits (22 proved), but not on the large or α circuits (spli RL-α 574 against 38). That is with 20 min × 16 threads against our 150 s × 1 core; at our budget it matches on 20 (F11).
+   - Local-MIP (CP 2024), a local-search MIP solver, on the same MIPs never beats our search on any circuit: it matches it on 12–20 of 65, depending on start and time, and ties Gurobi at equal budget (F11).
    - On the E9 data neither MIP improves its warm start beyond 10⁴ rows, and Gurobi cannot presolve 10⁶ rows in 96 GB.
    - The compact MIP's bounds are 0. The column-generation pattern LP (X9, verified by brute force) gives non-zero bounds on 8 of 13 datasets at K = 5 (7 above Gurobi's) and proves vote optimal at K = 3, but it weakens quickly with K.
 5. **m-of-n gates are a representation result, not an accuracy result** (E4, E4T, X5, X6, F7).
