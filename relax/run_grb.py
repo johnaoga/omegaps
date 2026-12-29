@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--log")
     ap.add_argument("--out", required=True)
     ap.add_argument("--model-out")
+    ap.add_argument("--write-mps", help="path prefix: write <p>.mps and the warm start <p>.mst, do not solve")
     a = ap.parse_args()
     if os.environ.get("GRB_ALLOWED") != "1":
         # The Gurobi WLS academic license allows ~2 concurrent sessions: every Gurobi solve goes
@@ -79,7 +80,11 @@ def main():
     import resource
     ru0 = resource.getrusage(resource.RUSAGE_SELF)
     res = G.solve(spec, X, y, time_limit=a.time_limit, threads=a.threads, warm=warm,
-                  log_file=a.log, min_size=min_size, hamming=a.hamming, lam=lam)
+                  log_file=a.log, min_size=min_size, hamming=a.hamming, lam=lam, write=a.write_mps)
+    if a.write_mps:
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
+        json.dump(dict(res, wall_s=time.time() - t0), open(a.out, "w"))
+        return
     res["wall_s"] = time.time() - t0
     ru1 = resource.getrusage(resource.RUSAGE_SELF)
     res["cpu_s"] = (ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)

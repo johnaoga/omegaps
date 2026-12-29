@@ -70,7 +70,7 @@ def _leaf_path(depth, leaf):
 
 
 def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, min_size=None,
-          mip_focus=None, verbose=False, lam=0.0, hamming=None, lower_bound=None, cutoff=None):
+          mip_focus=None, verbose=False, lam=0.0, hamming=None, lower_bound=None, cutoff=None, write=None):
     """Optimise the discrete loss of `spec` on (X, y) with Gurobi.
 
     min_size : CC only; every cluster must cover at least this many transactions.
@@ -79,6 +79,7 @@ def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, mi
     lower_bound : add the valid inequality  objective >= lower_bound  (a bound proved elsewhere).
     cutoff   : only solutions with objective <= cutoff are of interest (Gurobi Cutoff); with
                cutoff = best known - 1, "infeasible" proves the best known model optimal.
+    write    : path prefix: write the model as <write>.mps (and the warm start as <write>.mst), do not solve.
     Returns dict(w, obj, bound, gap, status, runtime, n_vars, n_constrs, trajectory).
     """
     gp = _gp()
@@ -210,6 +211,12 @@ def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, mi
                     v0 = arr[idx] if isinstance(idx, tuple) else arr[idx]
                     terms.append(1 - var if v0 else var)
             m.addConstr(gp.quicksum(terms) <= hamming, name="local_branching")
+    if write:
+        m.update()
+        m.write(write + ".mps")
+        if warm is not None:
+            m.write(write + ".mst")
+        return dict(written=write, n_vars=m.NumVars, n_constrs=m.NumConstrs, n_rows_merged=R, w=None, obj=None)
     return _optimize(m, GRB, spec, binvars, alpha, R)
 
 
