@@ -214,9 +214,19 @@ def solve(spec, X, y, time_limit=3600.0, threads=1, warm=None, log_file=None, mi
     if write:
         m.update()
         m.write(write + ".mps")
+        info = dict(written=write, n_vars=m.NumVars, n_constrs=m.NumConstrs, n_rows_merged=R, w=None, obj=None)
         if warm is not None:
             m.write(write + ".mst")
-        return dict(written=write, n_vars=m.NumVars, n_constrs=m.NumConstrs, n_rows_merged=R, w=None, obj=None)
+            # the .mst sets only the model's own variables; Gurobi completes it (auxiliary variables) as the
+            # first incumbent: stop there and write the full assignment, for solvers that need one (F11)
+            m.Params.SolutionLimit = 1
+            m.Params.Heuristics = 0
+            m.Params.Presolve = 0
+            m.optimize()
+            if m.SolCount:
+                m.write(write + ".sol")
+                info["start_obj"] = float(m.ObjVal)
+        return info
     return _optimize(m, GRB, spec, binvars, alpha, R)
 
 
