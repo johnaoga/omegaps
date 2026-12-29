@@ -3,6 +3,7 @@
 
   python relax/analysis/f9_summary.py --results results/f9 --f7 results/f7 --f8 results/f8 --out reports/summary
 cv : test accuracy and literals on the 37 F7 datasets, against F7's tuned circuits (same outer and inner folds).
+lim: BoolXAI under literal limits L in {7, 15, 31}, against F7's trees under the same limits.
 opt: training errors after 150 s on the 13 CP4IM sets, against F8's alpha part (cl, k = 5) and its real
      part (cl itemsets, hybrid), median over the 10 seeds per dataset.
 """
@@ -60,6 +61,41 @@ def main():
         T = pd.concat({"acc": (A * 100).round(1), "literals": L.round(1)}, axis=1)
         md += ["Per dataset:", "", T.to_markdown(), ""]
         B.drop(columns=["grid"]).to_csv(os.path.join(a.out, "f9_cv.csv"), index=False)
+    # ------------------------------------------------------------------ lim
+    Bl = load(os.path.join(a.results, "lim"))
+    if Bl:
+        rows = []
+        for r in load(os.path.join(a.f7, "trees")):
+            for L, fams in r["limits"].items():
+                for fam, v in fams.items():
+                    rows.append(dict(dataset=r["dataset"], fold=r["fold"], L=int(L), method="tree-" + fam,
+                                     test_acc=v["test_acc"], literals=v["n_literals"]))
+        for r in Bl:
+            for L, v in r["limits"].items():
+                rows.append(dict(dataset=r["dataset"], fold=r["fold"], L=int(L), method="boolxai",
+                                 test_acc=v["test_acc"], literals=v["n_literals"]))
+        R = pd.DataFrame(rows)
+        R = R.merge(R[R.method == "boolxai"][["dataset", "fold"]].drop_duplicates(), on=["dataset", "fold"])
+        md += [f"## Under the F7 trees' shared literal limits ({len(Bl)} of 370 jobs, {R.dataset.nunique()} datasets)", "",
+               "BoolXAI with a literal cap l ∈ {3, 5, 7, 10, 15, 20, 31} × regularization ∈ {1e-4, 1e-3, 1e-2}, "
+               "l ≤ L, chosen by the same inner CV; trees: F7 (DL8.5, (2^d − 1)·s ≤ L). Test accuracy in %, "
+               "literals = literals of the returned model (mean over datasets).", ""]
+        tab, tests = [], []
+        for L in sorted(R.L.unique()):
+            q = R[R.L == L]
+            A = q.pivot_table(index="dataset", columns="method", values="test_acc", aggfunc="mean")
+            Lt = q.pivot_table(index="dataset", columns="method", values="literals", aggfunc="mean")
+            for m in A:
+                tab.append(dict(L=L, method=m, test_acc=round(A[m].mean() * 100, 2), literals=round(Lt[m].mean(), 2)))
+            W = versus(A, "boolxai", [m for m in A if m != "boolxai"])
+            W.insert(0, "L", L)
+            tests.append(W)
+        md += [pd.DataFrame(tab).to_markdown(index=False), "", "BoolXAI against each tree family "
+               "(mean_diff > 0: BoolXAI better):", "", pd.concat(tests).round(3).to_markdown(index=False), ""]
+        P = R.pivot_table(index="dataset", columns=["L", "method"], values="test_acc", aggfunc="mean") * 100
+        md += ["Per dataset (test accuracy %):", "", P.round(1).to_markdown(), ""]
+        pd.DataFrame([dict(dataset=r["dataset"], fold=r["fold"], L=int(L), **{k: v for k, v in d.items()})
+                      for r in Bl for L, d in r["limits"].items()]).to_csv(os.path.join(a.out, "f9_lim.csv"), index=False)
     # ------------------------------------------------------------------ opt
     O = pd.DataFrame(load(os.path.join(a.results, "opt")))
     if len(O):
