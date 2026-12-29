@@ -63,6 +63,9 @@ struct Args {
     /// at most this many items per pattern
     #[arg(long)]
     max_items: Option<usize>,
+    /// at most this many items in all patterns together (F10)
+    #[arg(long)]
+    max_total: Option<usize>,
     /// Rückert-Kramer noise (pg1 = pg2 = ps)
     #[arg(long, default_value_t = 0.25)]
     noise: f64,
@@ -247,6 +250,7 @@ fn main() -> Result<()> {
         soft: a.soft,
         lam: a.lam,
         max_items: a.max_items.unwrap_or(usize::MAX),
+        max_total: a.max_total.unwrap_or(usize::MAX),
     };
     let t0 = std::time::Instant::now();
     let mut rng = Rng::new(a.seed.wrapping_mul(7919).wrapping_add(13));
@@ -263,6 +267,13 @@ fn main() -> Result<()> {
                     "start model pattern {t} has {} items, above --max-items {}",
                     mo.items[t].len(),
                     sp.max_items
+                );
+            }
+            let tot: usize = mo.items.iter().map(|v| v.len()).sum();
+            if tot > sp.max_total {
+                anyhow::bail!(
+                    "start model has {tot} items, above --max-total {}",
+                    sp.max_total
                 );
             }
             mo
@@ -303,9 +314,15 @@ fn main() -> Result<()> {
         );
     }
     let lits: usize = r.best.items.iter().map(|v| v.len()).sum();
+    if lits > sp.max_total {
+        anyhow::bail!(
+            "internal error: the best model has {lits} items, above --max-total {}",
+            sp.max_total
+        );
+    }
     let mut out = json!({
         "task": a.task, "k": k, "depth": a.depth, "soft": a.soft, "moves": a.moves, "start": a.start,
-        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "kick_size": a.kick_size, "restart_after": a.restart_after, "rk_kick": a.rk_kick, "rk_mix": a.rk_mix, "rk_accept_any": a.rk_accept_any, "rk_polish_every": a.rk_polish_every, "hybrid": a.hybrid, "hybrid_noise": a.hybrid_noise, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items,
+        "seed": a.seed, "budget": a.budget, "gate_kick": a.gate_kick, "kick_size": a.kick_size, "restart_after": a.restart_after, "rk_kick": a.rk_kick, "rk_mix": a.rk_mix, "rk_accept_any": a.rk_accept_any, "rk_polish_every": a.rk_polish_every, "hybrid": a.hybrid, "hybrid_noise": a.hybrid_noise, "pg1": cfg.pg1, "pg2": cfg.pg2, "ps": cfg.ps, "lam": a.lam, "max_items": a.max_items, "max_total": a.max_total,
         "n": d.n, "m": d.m, "load_s": load_s, "start_s": start_s,
         "start_obj": r.start_obj, "start_err": r.start_err,
         "first_obj": r.first_obj, "first_s": r.first_s + start_s,

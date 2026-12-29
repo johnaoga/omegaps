@@ -130,7 +130,7 @@ impl<'a> State<'a> {
         let a = self.mo.alpha[t];
         let items = &self.mo.items[t];
         let ns = items.len();
-        let can_add = ns < self.sp.max_items.min(d.m);
+        let can_add = ns < self.cap(t).min(d.m);
         let mut ins = vec![false; d.m];
         for &j in items {
             ins[j] = true;
@@ -361,6 +361,7 @@ mod tests {
             soft,
             lam: 0.0,
             max_items: usize::MAX,
+            max_total: usize::MAX,
         }
     }
 
@@ -420,6 +421,99 @@ mod tests {
                 st.tighten();
                 assert_eq!(st.slack(), 0);
                 assert_eq!(st.err, errors_on(&d, &spec(task, false), &st.mo));
+            }
+        }
+    }
+
+    /// F10: every search keeps the total number of items within --max-total, and reports true errors.
+    #[test]
+    fn total_cap_holds() {
+        let d = data(300, 10, 7);
+        let base = || LsConfig {
+            moves: Moves::Full,
+            budget_s: 0.06,
+            seed: 1,
+            target: None,
+            descent_only: false,
+            pg1: 0.25,
+            pg2: 0.1,
+            ps: 0.1,
+            gate_kick: false,
+            kick_size: 1,
+            restart_after: Some(0.01),
+            rk_kick: 0,
+            rk_mix: 1.0,
+            rk_accept_any: false,
+            rk_polish_every: 0,
+            hybrid: false,
+            hybrid_rotate: true,
+            gate_walk: false,
+            gate_space: false,
+        };
+        let mut rng = Rng::new(3);
+        for task in [Task::Cl, Task::Rl, Task::Pdt] {
+            for soft in [false, true] {
+                for cap in [0usize, 1, 2, 4, 7, 20] {
+                    let sp = Spec {
+                        max_total: cap,
+                        ..spec(task, soft)
+                    };
+                    let variants = [
+                        base(),
+                        LsConfig {
+                            gate_kick: true,
+                            ..base()
+                        },
+                        LsConfig {
+                            hybrid: true,
+                            gate_walk: soft,
+                            ..base()
+                        },
+                        LsConfig {
+                            moves: Moves::Rk,
+                            gate_walk: soft,
+                            ..base()
+                        },
+                        LsConfig {
+                            moves: Moves::Swaps,
+                            ..base()
+                        },
+                    ];
+                    for (v, cfg) in variants.iter().enumerate() {
+                        let mo = random_model(&sp, d.m, &mut rng);
+                        assert!(mo.items.iter().map(|x| x.len()).sum::<usize>() <= cap);
+                        let mut st = State::new(&d, sp.clone(), mo);
+                        let r = run(
+                            &mut st,
+                            &LsConfig {
+                                seed: v as u64,
+                                ..*cfg
+                            },
+                        );
+                        let tot: usize = r.best.items.iter().map(|x| x.len()).sum();
+                        assert!(
+                            tot <= cap,
+                            "{task:?} soft={soft} cap={cap} variant {v}: {tot}"
+                        );
+                        assert!(st.lits() <= cap, "current model over the cap");
+                        assert_eq!(r.best_err, errors_on(&d, &sp, &r.best));
+                    }
+                    if !soft {
+                        let r = run_gate_space(
+                            &d,
+                            &sp,
+                            random_model(&sp, d.m, &mut rng),
+                            &LsConfig {
+                                gate_space: true,
+                                hybrid: true,
+                                gate_walk: true,
+                                ..base()
+                            },
+                        );
+                        assert!(r.best.items.iter().map(|x| x.len()).sum::<usize>() <= cap);
+                        assert_eq!(r.best_err, errors_on(&d, &sp, &r.best));
+                    }
+                }
             }
         }
     }

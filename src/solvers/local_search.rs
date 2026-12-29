@@ -175,6 +175,9 @@ pub struct Spec {
     pub lam: f64,
     /// at most this many items per pattern
     pub max_items: usize,
+    /// at most this many items in all patterns together (every pattern counts, also CL patterns
+    /// switched off and rules that decide no row; F10)
+    pub max_total: usize,
 }
 
 impl Spec {
@@ -248,6 +251,15 @@ impl<'a> State<'a> {
 
     pub fn lits(&self) -> usize {
         self.mo.items.iter().map(|v| v.len()).sum()
+    }
+
+    /// Most items pattern t may hold, given the per-pattern cap and the total cap (with the other
+    /// patterns as they are). Can be 0 under the total cap.
+    pub fn cap(&self, t: usize) -> usize {
+        let others = self.lits() - self.mo.items[t].len();
+        self.sp
+            .max_items
+            .min(self.sp.max_total.saturating_sub(others))
     }
 
     fn recompute_pattern(&mut self, t: usize) {
@@ -508,7 +520,7 @@ impl<'a> State<'a> {
         let mut evals = 0u64;
         let cg: Vec<Word> = (0..nw).map(|w| cur[w] & g[w]).collect();
         let ch: Vec<Word> = (0..nw).map(|w| cur[w] & h[w]).collect();
-        if items.len() < self.sp.max_items {
+        if items.len() < self.cap(t) {
             for j in 0..d.m {
                 if ins[j] {
                     continue;
@@ -624,7 +636,7 @@ impl<'a> State<'a> {
         let d_ge_a1 = dgh(gec(a + 1), g, h);
         let d_eq_a = pc(&ga) as i64 - pc(&ha) as i64;
         let d_eq_am1 = pc(&gm1) as i64 - pc(&hm1) as i64;
-        let can_add = ns < self.sp.max_items;
+        let can_add = ns < self.cap(t);
         for j in 0..d.m {
             if ins[j] {
                 continue;
@@ -836,7 +848,11 @@ impl<'a> State<'a> {
 
     fn random_pattern(&mut self, t: usize, rng: &mut Rng) {
         let m = self.d.m;
-        let s = (1 + rng.below(4)).min(m).min(self.sp.max_items.max(1));
+        let s = (1 + rng.below(4)).min(m).min(self.sp.max_items.max(1)).min(
+            self.sp
+                .max_total
+                .saturating_sub(self.lits() - self.mo.items[t].len()),
+        );
         let mut v: Vec<usize> = Vec::new();
         while v.len() < s {
             let j = rng.below(m);
@@ -846,7 +862,7 @@ impl<'a> State<'a> {
         }
         self.mo.items[t] = v;
         if self.sp.soft {
-            self.mo.alpha[t] = 1 + rng.below(s);
+            self.mo.alpha[t] = if s == 0 { 1 } else { 1 + rng.below(s) };
         }
     }
 
@@ -868,11 +884,16 @@ impl<'a> State<'a> {
         rng.shuffle(&mut pres);
         let s = (1 + rng.below(4))
             .min(pres.len())
-            .min(self.sp.max_items.max(1));
+            .min(self.sp.max_items.max(1))
+            .min(
+                self.sp
+                    .max_total
+                    .saturating_sub(self.lits() - self.mo.items[t].len()),
+            );
         pres.truncate(s);
         self.mo.items[t] = pres;
         if self.sp.soft {
-            self.mo.alpha[t] = s;
+            self.mo.alpha[t] = s.max(1);
         }
     }
 
@@ -928,7 +949,11 @@ impl<'a> State<'a> {
             // Gate kick (memo F1): half of the restarts keep the gate and toggle 2-5 random
             // items (2 times in 3), or draw a wide random gate with a random alpha.
             let m = self.d.m;
-            let cap = self.sp.max_items.min(m).max(1);
+            let cap = if self.sp.max_total == usize::MAX {
+                self.sp.max_items.min(m).max(1)
+            } else {
+                self.cap(t).min(m)
+            };
             if rng.below(3) != 0 && !self.mo.items[t].is_empty() {
                 for _ in 0..2 + rng.below(4) {
                     let j = rng.below(m);
@@ -940,6 +965,9 @@ impl<'a> State<'a> {
                 }
                 let n = self.mo.items[t].len().max(1);
                 self.mo.alpha[t] = self.mo.alpha[t].clamp(1, n);
+            } else if cap == 0 {
+                self.mo.items[t].clear();
+                self.mo.alpha[t] = 1;
             } else {
                 let s = 1 + rng.below((m / 2).max(1).min(cap));
                 let mut v: Vec<usize> = (0..m).collect();
@@ -1057,10 +1085,12 @@ impl<'a> State<'a> {
                 }
             };
             let t = path[rng.below(path.len())];
-            let full = self.mo.items[t].len() >= self.sp.max_items;
+            let full = self.mo.items[t].len() >= self.cap(t);
             if !self.mo.items[t].is_empty() && (full || rng.below(2) == 0) {
                 let i = self.mo.items[t][rng.below(self.mo.items[t].len())];
                 self.apply(Mv::Drop(t, i));
+            } else if full {
+                return false;
             } else {
                 let cands: Vec<usize> =
                     (0..d.m).filter(|j| !self.mo.items[t].contains(j)).collect();
@@ -1125,7 +1155,7 @@ impl<'a> State<'a> {
                 return false;
             }
             let t = spe[rng.below(spe.len())];
-            if self.mo.items[t].len() >= self.sp.max_items {
+            if self.mo.items[t].len() >= self.cap(t) {
                 return false;
             }
             let ins: Vec<bool> = {
@@ -1488,8 +1518,10 @@ pub fn run(st: &mut State, cfg: &LsConfig) -> LsResult {
 pub fn random_model(sp: &Spec, m: usize, rng: &mut Rng) -> Model {
     let mut items = Vec::new();
     let mut alpha = Vec::new();
+    let mut left = sp.max_total;
     for _ in 0..sp.k {
-        let s = (1 + rng.below(4)).min(m).min(sp.max_items.max(1));
+        let s = (1 + rng.below(4)).min(m).min(sp.max_items.max(1)).min(left);
+        left -= s;
         let mut v = Vec::new();
         while v.len() < s {
             let j = rng.below(m);
@@ -1498,7 +1530,7 @@ pub fn random_model(sp: &Spec, m: usize, rng: &mut Rng) -> Model {
             }
         }
         v.sort_unstable();
-        alpha.push(1 + rng.below(s));
+        alpha.push(if s == 0 { 1 } else { 1 + rng.below(s) });
         items.push(v);
     }
     let top = (0..sp.n_top()).map(|_| rng.below(2) == 1).collect();
@@ -1593,6 +1625,7 @@ mod tests {
                             soft,
                             lam,
                             max_items: usize::MAX,
+                            max_total: usize::MAX,
                         };
                         let mut rng = Rng::new(seed * 7 + 1);
                         for _ in 0..5 {
