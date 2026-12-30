@@ -1,0 +1,66 @@
+tag,ls_150,src
+audi_cl,0.0,F5 portfolio
+audi_pdt,0.0,F5 portfolio
+audi_rl,0.0,F5 portfolio
+aust_cl,45.0,F5 portfolio
+aust_pdt,63.0,F5 portfolio
+aust_rl,45.0,F5 portfolio
+hecl_cl,22.0,F5 portfolio
+hecl_pdt,39.0,F5 portfolio
+hecl_rl,22.0,F5 portfolio
+hepa_cl,2.0,F5 portfolio
+hepa_pdt,5.0,F5 portfolio
+hepa_rl,0.0,F5 portfolio
+krkp_cl,71.0,F5 portfolio
+krkp_pdt,106.0,F5 portfolio
+krkp_rl,28.0,F5 portfolio
+lymp_cl,6.0,F5 portfolio
+lymp_pdt,16.0,F5 portfolio
+lymp_rl,5.0,F5 portfolio
+mush_cl,0.0,F5 portfolio
+mush_pdt,136.0,F5 portfolio
+mush_rl,0.0,F5 portfolio
+prtu_cl,34.0,F5 portfolio
+prtu_pdt,43.0,F5 portfolio
+prtu_rl,33.0,F5 portfolio
+soyb_cl,16.0,F5 portfolio
+soyb_pdt,38.0,F5 portfolio
+soyb_rl,16.0,F5 portfolio
+spli_cl,492.0,F5 portfolio
+spli_pdt,157.0,F5 portfolio
+spli_rl,107.0,F5 portfolio
+ttt_cl,92.0,F5 portfolio
+ttt_pdt,217.0,F5 portfolio
+ttt_rl,92.0,F5 portfolio
+vote_cl,7.0,F5 portfolio
+vote_pdt,11.0,F5 portfolio
+vote_rl,6.0,F5 portfolio
+zoo_cl,0.0,F5 portfolio
+zoo_pdt,0.0,F5 portfolio
+zoo_rl,0.0,F5 portfolio
+audi_cl_soft,0.0,F1 gate restarts
+audi_rl_soft,0.0,F1 gate restarts
+aust_cl_soft,10.5,F1 gate restarts
+aust_rl_soft,8.5,F1 gate restarts
+hecl_cl_soft,0.0,F1 gate restarts
+hecl_rl_soft,0.0,F1 gate restarts
+hepa_cl_soft,0.0,F1 gate restarts
+hepa_rl_soft,0.0,F1 gate restarts
+krkp_cl_soft,23.0,F1 gate restarts
+krkp_rl_soft,7.0,F1 gate restarts
+lymp_cl_soft,0.0,F1 gate restarts
+lymp_rl_soft,0.0,F1 gate restarts
+mush_cl_soft,0.0,F1 gate restarts
+mush_rl_soft,0.0,F1 gate restarts
+prtu_cl_soft,26.0,F1 gate restarts
+prtu_rl_soft,24.0,F1 gate restarts
+soyb_cl_soft,5.0,F1 gate restarts
+soyb_rl_soft,3.0,F1 gate restarts
+spli_cl_soft,75.0,F1 gate restarts
+spli_rl_soft,47.5,F1 gate restarts
+ttt_cl_soft,92.0,F1 gate restarts
+ttt_rl_soft,53.0,F1 gate restarts
+vote_cl_soft,0.0,F1 gate restarts
+vote_rl_soft,0.0,F1 gate restarts
+zoo_cl_soft,0.0,F1 gate restarts
+zoo_rl_soft,0.0,F1 gate restarts

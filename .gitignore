@@ -1,2 +1,8 @@
 .DS_Store
 target
+.venv
+results/
+logs/
+*.lic
+__pycache__/
+data/x1/

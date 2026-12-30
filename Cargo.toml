@@ -10,6 +10,10 @@ license = "MIT"
 name = "omegaps"
 path = "src/main.rs"
 
+[[bin]]
+name = "omegaps-ls"
+path = "src/bin/omegaps_ls.rs"
+
 [lib]
 name = "omegaps"
 path = "src/lib.rs"

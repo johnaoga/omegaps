@@ -1,0 +1,33 @@
+{
+ "name": "car",
+ "openml": "car",
+ "version": 1,
+ "openml_id": 21,
+ "n": 1728,
+ "m": 21,
+ "pos_rate": 0.29976851851851855,
+ "features": 6,
+ "items": [
+  "buying=vhigh",
+  "buying=high",
+  "buying=med",
+  "buying=low",
+  "maint=vhigh",
+  "maint=high",
+  "maint=med",
+  "maint=low",
+  "doors=2",
+  "doors=3",
+  "doors=4",
+  "doors=5more",
+  "persons=2",
+  "persons=4",
+  "persons=more",
+  "lug_boot=small",
+  "lug_boot=med",
+  "lug_boot=big",
+  "safety=low",
+  "safety=med",
+  "safety=high"
+ ]
+}
