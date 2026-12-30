@@ -765,7 +765,7 @@ wdbc & 93.3 & \textbf{94.0} & 25.5 & 21.6\\
 \begin{footnotesize}
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{@{}l l r r r r r r r r r@{}}
-\caption{Figure~3a: training errors on the 65 circuits. Constant: the majority class; greedy: the greedy search of \\citet{Aoga2019}, the warm start of both MIPs. From greedy: HiGHS (1~h, 4 threads) and Gurobi (20~min, 16 threads). LS best: the reference of the figure, the best model of the iterated local search runs (all starts and move sets, 150~s per run; Gurobi reaches it on 35 circuits and ends below it on 1). Gurobi cold (20~min, 16 threads) and the median of 10 runs of the search from a random model: the median run reaches or beats cold Gurobi on 57 of 65. Best known: the lowest error of any single run of any method, including the later gate restarts and the portfolio. $^{*}$: proved optimal.}\label{tab:s-fig3a}\\
+\caption{Figure~3a: training errors on the 65 circuits. Constant: the majority class; greedy: the greedy search of \citet{Aoga2019}, the warm start of both MIPs. From greedy: HiGHS (1~h, 4 threads) and Gurobi (20~min, 16 threads). LS best: the reference of the figure, the best model of the iterated local search runs (all starts and move sets, 150~s per run; Gurobi reaches it on 35 circuits and ends below it on 1). Gurobi cold (20~min, 16 threads) and the median of 10 runs of the search from a random model: the median run reaches or beats cold Gurobi on 57 of 65. Best known: the lowest error of any single run of any method, including the later gate restarts and the portfolio. $^{*}$: proved optimal.}\label{tab:s-fig3a}\\
 \toprule
 data & circuit & rows & constant & greedy & HiGHS gr. & Gurobi gr. & LS best & Gurobi cold & random, median & best known\\
 \midrule
@@ -1065,7 +1065,7 @@ zoo & desc & 5 & 10 & 0 & 0 & 0 & 0\\
 \begin{footnotesize}
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{@{}l r r r r r r r r r r@{}}
-\caption{Appendix~C, Boolean matrix factorisation of the item matrices with $k$ factors: reconstruction errors in cells. Relaxation: the exact relaxation, block T1 rounding and block polish, best and median of 5 seeds; ASSO \citep{Miettinen2008} with its best $\tau$, and with the same polish; the greedy search of \\citet{Aoga2019} (1~h); HiGHS (1~h, small matrices; $^{*}$ proved optimal); Gurobi (15~min) warm-started from the better of the relaxation and ASSO + polish, with its final bound. Bold: lowest error.}\label{tab:s-bmf}\\
+\caption{Appendix~C, Boolean matrix factorisation of the item matrices with $k$ factors: reconstruction errors in cells. Relaxation: the exact relaxation, block T1 rounding and block polish, best and median of 5 seeds; ASSO \citep{Miettinen2008} with its best $\tau$, and with the same polish; the greedy search of \citet{Aoga2019} (1~h); HiGHS (1~h, small matrices; $^{*}$ proved optimal); Gurobi (15~min) warm-started from the better of the relaxation and ASSO + polish, with its final bound. Bold: lowest error.}\label{tab:s-bmf}\\
 \toprule
 data & $k$ & cells & relax.\ best & relax.\ med. & ASSO & ASSO + polish & greedy & HiGHS & Gurobi & bound\\
 \midrule
