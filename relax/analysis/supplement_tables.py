@@ -492,7 +492,7 @@ def fig3a(a):
         rows.append(f"{esc(d)} & {CIRC[c]} & {num(e.n)} & {num(x.constant)} & {num(x.greedy)} & "
                     f"{num(x.highs_w, star=bool(x.highs_opt))} & {num(x.grb_w, star=bool(x.grb_w_opt))} & "
                     f"{num(ls_ref[t])} & {num(e.gurobi, star=bool(e.gurobi_opt))} & {num(rmed[t])} & {num(BK[t])}")
-    cap = (r"Figure~3a: training errors on the 65 circuits. Constant: the majority class; greedy: the omegaps greedy, "
+    cap = (r"Figure~3a: training errors on the 65 circuits. Constant: the majority class; greedy: the greedy search of \\citet{Aoga2019}, "
            r"the warm start of both MIPs. From greedy: HiGHS (1~h, 4 threads) and Gurobi (20~min, 16 threads). LS "
            r"best: the reference of the figure, the best model of the iterated local search runs (all starts and move "
            r"sets, 150~s per run; Gurobi reaches it on " + str(n_reach) + r" circuits and ends below it on " + str(n_below) +
@@ -548,7 +548,7 @@ def c_e8(a):
                     f" & {num(r.highs, star=r.highs_opt == 1)} & {num(r.grb_warm, bold=pd.notna(r.grb_warm) and abs(r.grb_warm - b) < 1e-9)} & {num(r.grb_bound)}")
     cap = (r"Appendix~C, Boolean matrix factorisation of the item matrices with $k$ factors: reconstruction errors "
            r"in cells. Relaxation: the exact relaxation, block T1 rounding and block polish, best and median of 5 "
-           r"seeds; ASSO \citep{Miettinen2008} with its best $\tau$, and with the same polish; the omegaps greedy (1~h); "
+           r"seeds; ASSO \citep{Miettinen2008} with its best $\tau$, and with the same polish; the greedy search of \\citet{Aoga2019} (1~h); "
            r"HiGHS (1~h, small matrices; $^{*}$ proved optimal); Gurobi (15~min) warm-started from the better of the "
            r"relaxation and ASSO + polish, with its final bound. Bold: lowest error.")
     head = r"data & $k$ & cells & relax.\ best & relax.\ med. & ASSO & ASSO + polish & greedy & HiGHS & Gurobi & bound"
@@ -578,7 +578,7 @@ def main():
     doc = (r"\documentclass[10pt]{article}" "\n" r"\usepackage[letterpaper,margin=0.8in]{geometry}" "\n"
            r"\usepackage{mathptmx}" "\n" r"\usepackage[T1]{fontenc}" "\n" r"\usepackage{amsmath,amssymb}" "\n"
            r"\usepackage{booktabs,longtable}" "\n" r"\usepackage[hidelinks]{hyperref}" "\n"
-           r"\providecommand{\citep}[1]{[#1]}" "\n" r"\renewcommand{\thesection}{\Alph{section}}" "\n"
+           r"\providecommand{\citep}[1]{[#1]}\providecommand{\citet}[1]{#1}" "\n" r"\renewcommand{\thesection}{\Alph{section}}" "\n"
            r"\begin{document}" "\n" r"\input{tables}" "\n" r"\end{document}" "\n")
     open(os.path.join(a.out, "tables_standalone.tex"), "w").write(doc)
     print("wrote", os.path.join(a.out, "tables.tex"))
